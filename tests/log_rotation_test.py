@@ -42,6 +42,13 @@ with tempfile.TemporaryDirectory(prefix='osxraylogs') as tmp:
     legacy.write_text('[2026-05-01 00:00:00 UTC] Xray boot: completed\n')
     legacy.chmod(0o600)
     assert 'Legacy boot summary' in read('--boot')
+    stamp = subprocess.check_output([php, '-r', "echo gmdate('[Y-m-d H:i:s UTC]', 1777593600);"], text=True)
+    legacy.write_text(stamp+' Xray boot: completed\n')
+    assert read('--boot') == '[Legacy boot summary]\n[2026-05-01 00:00:00 UTC] Xray boot: completed\n'
+    legacy.write_text(stamp+' Xray boot: completed\nraw-secret\n')
+    assert 'No boot' in read('--boot') and 'raw-secret' not in read('--boot')
+    legacy.write_text(stamp.replace('2026-', '2025-')+' Xray boot: completed\n')
+    assert 'No boot' in read('--boot')
     legacy.write_text('not a boot event')
     assert 'No boot' in read('--boot')
     legacy.unlink()
@@ -97,10 +104,16 @@ for name in files:
         return code.replace("/usr/bin/timeout 2 /usr/bin/fstat -n ",
                             f"{sys.executable} {fake} {mode} ' . getmypid() . ' ")
     def install_rotation(body):
-        rotate.write_text(body+'\nxray_rotate_one('+repr(str(log))+');\n')
-    def run(ok=True):
+        rotate.write_text(body+'\ntry { xray_rotate_one('+repr(str(log))+'); } '
+                          'catch (Throwable $e) { fwrite(STDERR, "rotation-stage=" . xray_rotation_stage($e) . PHP_EOL); exit(1); }\n')
+    def run(ok=True, stage=None):
         result = subprocess.run([php, rotate], capture_output=True, timeout=8)
-        assert (result.returncode == 0) == ok, result.stderr
+        diagnostic = (result.returncode, result.stdout, result.stderr)
+        assert result.returncode == (0 if ok else 1), diagnostic
+        if not ok:
+            assert b'rotation-stage=' in result.stderr and b'internal' not in result.stderr, diagnostic
+        if stage:
+            assert ('rotation-stage='+stage+'\n').encode() in result.stderr, diagnostic
     normal = code if freebsd else mock('none')
     install_rotation(normal)
     for i in range(5):
@@ -208,7 +221,7 @@ for ($i=0; $i<1200 && !file_exists(__DIR__.'/done'); $i++) {
             out.write('x'*614400+'\n')
         history = [a.read_bytes() for a in archives]
         install_rotation(code.replace('/bin/pkill', '/usr/bin/false'))
-        run(False)
+        run(False, 'signal-failed')
         assert all(path.read_text() == pid for path,pid in pids.items())
         assert Path(str(log)+'.retry').is_file()
         install_rotation(code)

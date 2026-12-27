@@ -617,7 +617,7 @@ function xray_boot_log(string $state): void
             if ($history === false) return;
             $history = preg_grep('/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\] Xray boot: (started|completed|failed; operation lock unavailable|failed; inspect per-instance logs)$/D', $history);
         }
-        $history[] = gmdate('[Y-m-d H:i:s UTC]') . " Xray boot: {$state}";
+        $history[] = gmdate('[Y-m-d H:i:s') . ' UTC]' . " Xray boot: {$state}";
         $saved = xray_atomic_write($file, implode("\n", array_slice($history, -150)) . "\n");
     } finally {
         if ($lock) fclose($lock);

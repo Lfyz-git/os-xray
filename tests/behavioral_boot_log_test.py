@@ -53,7 +53,8 @@ function xray_apply_action($action,$uuid) {
         assert not run.stdout and not run.stderr
         text = log.read_text()
         assert 'Xray boot: '+('failed' if fail else 'completed') in text.splitlines()[-1], text
-        assert text.splitlines()[-2].endswith('started')
+        assert all(' UTC] Xray boot: ' in line for line in text.splitlines()), 'invalid UTC timestamp'
+        assert len(text.splitlines()) >= 2 and text.splitlines()[-2].endswith('started')
         assert 'obsolete' not in text and 'synthetic-secret' not in text
         assert len(text.splitlines()) == 2 * (index + 1)
         assert log.stat().st_mode & 0o777 == 0o600
