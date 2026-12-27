@@ -102,4 +102,8 @@ assert '/tmp/.xray_detect_$$.sh' not in installer
 assert 'stop || die' in installer
 for script in [installer, upgrade]:
     assert script.index('for module in xray-config.php xray-apply.php') < script.index('for script in ')
+build = (root / 'packaging/native/build.sh').read_text()
+assert build.index('[ "${XRAY_DASHBOARD_RC:-0}" = 1 ] ||') < build.index('uname -s')
+assert '3.3.0_1' not in build and 'VERSION=3.3.0_2' in build
+assert re.search(r'^PLUGIN_REVISION=\s+2$', (root / 'packaging/native/Makefile').read_text(), re.M)
 print("static compatibility checks: OK")

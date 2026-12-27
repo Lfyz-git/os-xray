@@ -20,7 +20,7 @@ svc = svc[svc.index('// ─── Shared constants'):svc.index('// ─── Mai
 sources = [(ROOT/'plugin/scripts/Xray/xray-config.php').read_text()[5:], svc,
            (ROOT/'plugin/scripts/Xray/xray-apply.php').read_text()[5:]]
 source = '\n'.join(sources)
-replaced = ['xray_get_all_instances', 'xray_get_config',
+replaced = ['xray_listener_table', 'xray_get_all_instances', 'xray_get_config',
             'proc_is_running', 'proc_kill', 'proc_start', 'tun_owner_pid', 'tun_owned_by_instance',
             'tun_wait_unowned', 'xray_owned_tuns', 'lo0_alias_ensure', 'xray_watchdog_enabled', 'xray_socks_ready',
             'xray_normalize_transport', 'xray_pid_path', 't2s_pid_path', 'xray_stopped_flag',
@@ -58,6 +58,8 @@ function config($id) {
  'socks5_listen'=>'127.0.0.1','socks5_port'=>$id===A?19080:19081,'mtu'=>1400,
  'outbound_config'=>'{"protocol":"freedom","tag":"old"}', 'bypass_networks'=>'192.0.2.0/24','loglevel'=>'warning'];
 }
+function xray_listener_table() { return $GLOBALS['listeners'] ?? []; }
+function shell_exec($cmd) { return $GLOBALS['ps'] ?? ''; }
 function xray_get_all_instances() { return $GLOBALS['all']; }
 function xray_get_config($id='') { return $GLOBALS['all'][$id ?: A] ?? []; }
 function xray_pid_path($id) { return $GLOBALS['dir'].'/xray_'.$id; }
@@ -151,6 +153,33 @@ function no_mutations() {
 }
 '''
 SCENARIOS = {
+ 'P1_metrics_preflight': r'''
+seed(A);
+$legacy = xray_instance_hash($all[A]);
+$all[A]['metrics_port'] = '';
+verify(xray_instance_hash($all[A]) === $legacy, 'disabled metrics preserve hash');
+$all[A]['route_mode'] = 'leastLoad';
+$all[A]['outbound_config'] = '[{"protocol":"freedom","tag":"east"},{"protocol":"freedom","tag":"west"}]';
+$all[A]['balancer_nodes'] = '["east","west"]';
+$all[A]['balancer_fallback'] = 'west';
+$all[A]['metrics_port'] = '18190';
+foreach (['*','::','0.0.0.0','127.0.0.1','192.0.2.1'] as $address) {
+ $listeners = [18190 => [['777', $address]]];
+ verify(!xray_apply_action('reconfigure',A),'occupied metrics port');
+ no_mutations(); verify(started(A),'tunnel preserved');
+}
+$listeners = [];
+verify(xray_apply_action('reconfigure',A),'enable metrics');
+$events = [];
+file_put_contents(xray_pid_path(A),'777');
+$listeners = [18190 => [['777','127.0.0.1']]];
+$ps = '/unrelated';
+verify(!xray_apply_action('reconfigure',A),'stale PID rejected');
+no_mutations();
+$ps = XRAY_BIN.' run -c '.xray_conf_path(A);
+verify(xray_apply_action('reconfigure',A),'owned listener accepted');
+no_mutations();
+''',
  'P0_first_start': r'''
 verify(xray_apply_action('start',A),'first Start'); verify(started(A),'pair ready');
 verify(file_get_contents(xray_applied_hash_path(A))===xray_instance_hash($all[A]),'hash after success');

@@ -2,7 +2,7 @@
 # Runtime/TUN setup belongs exclusively to the service controller.
 # Reloads must not hold its operation lock (configd can re-enter plugins).
 if [ "${1:-}" != "--reload-only" ]; then
-    /usr/local/bin/php /usr/local/opnsense/scripts/Xray/xray-service-control.php boot
+    /usr/local/bin/php /usr/local/opnsense/scripts/Xray/xray-service-control.php boot >/dev/null 2>&1
     exit $?
 fi
 /usr/local/sbin/configctl filter reload

@@ -95,3 +95,45 @@ for (const select of [diag, logs]) {
     assert.equal(select.val(), '');
 }
 console.log('GUI Log/Diagnostics: removed selection, UUID label fallback and empty list: PASS');
+
+const loader = source.slice(source.indexOf('        var logGeneration'),
+    source.indexOf('        $(\'a[href="#logs"]\').on', source.indexOf('        function loadLog(')))
+    .replace(/{{.*?}}/g, 'translation');
+const calls = [], values = {};
+function jq(selector) {
+    return {val: () => logs.val(), prop() {}, text(v) { values[selector] = v; }};
+}
+jq.post = (url, body, callback) => {
+    calls.push({url, callback});
+    const call = calls.at(-1);
+    return {fail(fn) { call.fail = fn; }};
+};
+const env = { $: jq, document: {getElementById() { return null; }} };
+vm.runInNewContext(loader, env);
+logs.val(A);
+env.loadLog('/api/xray/service/log', 'logBootContent', 'boot');
+assert.equal(calls[0].url, '/api/xray/service/log');
+calls[0].callback({log:'real boot summary'});
+assert.equal(values['#logBootContent'], 'real boot summary');
+env.loadLog('/api/xray/service/xraylog', 'logCoreContent', 'core');
+logs.val(B);
+env.loadLog('/api/xray/service/xraylog', 'logCoreContent', 'core');
+assert.equal(calls[2].url, '/api/xray/service/xraylog/' + B);
+calls[2].callback({log:'&lt;literal&gt;'});
+calls[1].callback({log:'wrong instance'});
+assert.equal(values['#logCoreContent'], '<literal>');
+console.log('Boot endpoint, text rendering and late instance reply: PASS');
+
+calls[1].fail({status: 500});
+assert.equal(values['#logCoreContent'], '<literal>');
+env.loadLog('/api/xray/service/xraylog', 'logCoreContent', 'core');
+env.loadLog('/api/xray/service/log', 'logBootContent', 'boot');
+calls[3].callback({log:'new'});
+calls[2].fail({status: 403});
+calls[2].callback({log:'old'});
+calls[0].fail({status: 500});
+assert.equal(values['#logCoreContent'], 'new');
+assert.equal(values['#logBootContent'], 'translation');
+calls[4].callback({log:'boot'});
+assert.equal(values['#logBootContent'], 'boot');
+console.log('Independent pane generations, stale failures and repeated UUID: PASS');

@@ -122,6 +122,7 @@ function xray_runtime_config(string $id): ?array
         throw new RuntimeException("Unrecognized legacy runtime for {$id}; preserve files and inspect manually");
     }
     return ['inst_uuid' => $id, 'tun_iface' => $values['device'], 'mtu' => (int)$values['mtu'],
+        'metrics_port' => isset($decoded['metrics']) ? xray_metrics_port($decoded['metrics']['listen'] ?? '') : 0,
         'socks5_listen' => $inbound['listen'], 'socks5_port' => (int)$inbound['port']];
 }
 
@@ -215,8 +216,24 @@ function xray_launch(array $c, ?array $network, ?string $hash): bool
     }
 }
 
+function xray_listener_table(): array
+{
+    exec('/usr/bin/timeout 1 /usr/bin/sockstat -46 -l -P tcp 2>/dev/null', $lines, $rc);
+    if ($rc !== 0 || !str_contains(array_shift($lines) ?? '', 'LOCAL ADDRESS')) {
+        throw new RuntimeException('Cannot verify TCP listeners');
+    }
+    return xray_parse_listeners($lines);
+}
+
 function xray_resources_conflict(array $a, array $b): bool
 {
+    foreach ([[$a, $b], [$b, $a]] as [$owner, $other]) {
+        $port = (int)($owner['metrics_port'] ?? 0);
+        if ($port && ($port === (int)($other['metrics_port'] ?? 0)
+            || xray_socks_conflict('127.0.0.1', $port, $other['socks5_listen'], (int)$other['socks5_port']))) {
+            return true;
+        }
+    }
     return $a['tun_iface'] === $b['tun_iface'] || xray_socks_conflict(
         $a['socks5_listen'], (int)$a['socks5_port'], $b['socks5_listen'], (int)$b['socks5_port']);
 }
@@ -239,16 +256,36 @@ function xray_check_resources(array $all, array $targets, array $releasing = [])
         // A deleted XML instance can still own a live SOCKS listener or TUN.
         if (!isset($all[$id])) $all[$id] = ['enabled' => false];
     }
+    $table = null;
     foreach ($targets as $id => $c) {
+        if (($c['metrics_port'] ?? '') !== '' && ($c['metrics_port'] ?? '') !== 0) {
+            $port = xray_metrics_port('127.0.0.1:' . $c['metrics_port']);
+            $table ??= xray_listener_table();
+            $owners = [];
+            foreach (array_merge([$id], array_keys($releasing)) as $owner) {
+                $file = xray_pid_path($owner);
+                $pid = trim((string)@file_get_contents($file));
+                if (ctype_digit($pid) && (int)$pid > 0
+                    && trim((string)shell_exec('/bin/ps -ww -o command= -p ' . (int)$pid . ' 2>/dev/null'))
+                        === XRAY_BIN . ' run -c ' . xray_conf_path($owner)
+                    && trim((string)@file_get_contents($file)) === $pid
+                    && (xray_runtime_config($owner)['metrics_port'] ?? null) === $port) {
+                    $owners[] = $pid;
+                }
+            }
+            if (!xray_listener_allowed($table[$port] ?? [], $owners)) {
+                throw new RuntimeException("Metrics port {$port} already occupied");
+            }
+        }
         foreach ($all as $otherId => $other) {
             if ($otherId === $id) continue;
             if ($other['enabled'] && xray_resources_conflict($c, $other)) {
-                throw new RuntimeException("SOCKS/TUN settings conflict: {$id}, {$otherId}");
+                throw new RuntimeException("SOCKS/TUN/metrics settings conflict: {$id}, {$otherId}");
             }
             if (xray_any_running($otherId) && !isset($releasing[$otherId])) {
                 $runtime = xray_runtime_config($otherId);
                 if ($runtime === null || xray_resources_conflict($c, $runtime)) {
-                    throw new RuntimeException("SOCKS/TUN still used by {$otherId}; stop it explicitly before transferring resources");
+                    throw new RuntimeException("SOCKS/TUN/metrics still used by {$otherId}; stop it explicitly before transferring resources");
                 }
             }
         }

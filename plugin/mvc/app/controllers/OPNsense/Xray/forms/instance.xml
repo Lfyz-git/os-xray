@@ -71,6 +71,12 @@
         <hint>e.g. 127.0.0.1 or 0.0.0.0</hint>
     </field>
     <field>
+        <id>instance.metrics_port</id>
+        <label>Dashboard metrics port</label>
+        <type>text</type>
+        <help>LeastLoad only. Direct counters unavailable. Choose a unique unused port (1024–65535) and apply to enable Xray statistics and pprof debug endpoints on 127.0.0.1. Local processes can access these without authentication. Leave empty to disable.</help>
+    </field>
+    <field>
         <id>instance.socks5_port</id>
         <label>SOCKS5 Port</label>
         <type>text</type>
