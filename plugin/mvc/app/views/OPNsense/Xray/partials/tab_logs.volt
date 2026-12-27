@@ -36,7 +36,7 @@
                             <i class="fa fa-refresh fa-fw"></i> {{ lang._('Refresh') }}
                         </button>
                         <span class="text-muted" style="font-size: 12px;">
-                            {{ lang._('/tmp/xray_syshook.log — last 150 lines') }}
+                            {{ lang._('/var/log/os-xray-boot.history — last 150 boot events') }}
                         </span>
                     </div>
                     <pre id="logBootContent"
@@ -60,7 +60,7 @@
                             </select>
                         </div>
                         <span class="text-muted" style="font-size: 12px;">
-                            {{ lang._('/var/log/xray-core-{uuid}.log — last 200 lines') }}
+                            {{ lang._('Xray + tun2socks — last 200 lines including rotated history') }}
                         </span>
                     </div>
                     <pre id="logCoreContent"

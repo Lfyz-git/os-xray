@@ -27,11 +27,10 @@ On a FreeBSD build host, with `opnsense/plugins` checked out at
 `./opnsense-plugins` and build dependencies installed:
 
 ```sh
-clear
-sh packaging/native/build.sh
+XRAY_DASHBOARD_RC=1 sh packaging/native/build.sh
 ```
 
-Output in `dist/`: `os-xray-3.3.0_1.pkg` and
+Test output in `dist/`: `os-xray-3.3.0_2.pkg` and
 `xray-tun2socks-2.7.0.pkg`. No installation on a running OPNsense system
 takes place during CI. The generated plugin package includes normal OPNsense
 post-install integration hooks, without running the old installer or Apply.
@@ -73,3 +72,141 @@ package removal have not all been exercised in the final Lab scenario.
 Do not treat the successfully tested native plugin package upgrade as proof
 that independent core upgrades are validated.
 There is no automatic core rollback or unattended upgrade.
+
+## Issue 22 · test-only dashboard candidate
+
+Builds require explicit RC opt-in. Promotion requires independent review,
+Lab acceptance and a separate approved version and signing change. Never
+rebuild 3.3.0_1 from this branch.
+
+Direct counters are unavailable. Xray v26.3.27 metrics repeatedly request a
+missing Observatory, accumulating [pending resolutions](https://github.com/XTLS/Xray-core/blob/v26.3.27/core/xray.go).
+Only LeastLoad enables metrics. Reapply older direct candidates to remove
+existing listeners. The collector skips them even before Apply.
+
+The build-only native workflow uses the event commit SHA for the checkout and
+artifact name and requests **3.3.0_2** via XRAY_DASHBOARD_RC=1. Record the
+immutable reviewed SHA, plugins checkout SHA, package SHA-256 and exact dependency
+versions with the Lab result. Use an isolated disposable FreeBSD 15.1 amd64
+builder and an isolated OPNsense 26.7 Lab snapshot. Never feed this artifact to
+the signed catalogues. No legacy installer or model data migration is needed.
+The optional integer field is absent on old instances. Blank keeps the generated
+config and applied hash unchanged. The model version stays unchanged.
+
+Add **Xray connections** under Dashboard with the Xray view privilege or existing
+service privilege. To opt in, set an unused Dashboard metrics port (1024–65535)
+per instance and Apply. This exposes **unauthenticated debug/vars and pprof to
+local clients**, including any proxy capable of reaching loopback. Leave blank
+on untrusted systems. The widget never enables control RPCs. The collector reads
+only the applied 127.0.0.1 listener, checks process and socket snapshots before
+and after polling, and discards mismatches. OS snapshots cannot exclude a
+transient change and restoration between samples. No credentials, full configs,
+debug payloads or command lines belong in dashboard responses. Use descriptive
+names and tags without secrets.
+
+Source reference, not a Lab run: the earlier lifecycle report mentions Xray
+26.3.27. Compare the installed version with upstream
+[metrics](https://github.com/XTLS/Xray-core/blob/v26.3.27/app/metrics/metrics.go),
+[configuration](https://github.com/XTLS/Xray-core/blob/v26.3.27/infra/conf/metrics.go),
+[Burst](https://github.com/XTLS/Xray-core/blob/v26.3.27/app/observatory/burst/burstobserver.go)
+and [router RPCs](https://github.com/XTLS/Xray-core/blob/v26.3.27/app/router/command/command.proto).
+Omitting the tag can synthesize Metrics. Reserve os-xray-metrics and reject
+selector collisions. GET /debug/vars can independently expose the following.
+
+- stats.outbound[tag].uplink and downlink are cumulative bytes. The API sends
+  decimal strings. Deltas require the same process, file and node within 35 s.
+  Probes can move counters. Neither user activity nor fallback activation is proven.
+- observatory[tag].health_ping.all and fail count probes (omitted zero fail
+  follows Go omitempty). delay is mean milliseconds. A missing or zero
+  last_try_time gives historical results only. For Unix seconds the display
+  marks data stale beyond interval × sampling (60 s × 10 by default).
+- Membership and fallback use the applied selector and fallbackTag. Source
+  names are current labels for matched IDs only. Unmatched hashes or differing
+  candidates leave applied identity unknown. GetBalancerInfo shares RoutingService
+  with OverrideBalancerTarget. Selection and eligibility remain unavailable.
+
+One GET every 10 s, abort at 6 s or on hide/close. Concurrent collectors fail
+fast. Collection rotates through instances within a 2.5 s soft deadline, with
+350 ms and 2 MiB per fetch. Final verification adds two commands capped at 1 s
+each. Busy, malformed, missing or overdue results must not reuse live values.
+
+Lab acceptance before promotion
+
+1. Check actual pkg files, executable modes, upgrade from 3.3.0_1, unchanged
+   legacy hash/PIDs, configd action registration, widget discovery and no-store.
+   Exercise denied, view-only (all mutations denied) and existing service roles.
+2. Record ps/sockstat formats, verify loopback only, reject foreign/wildcard
+   listeners before Stop, verify self-owned restart, failed Apply and rollback.
+3. Exercise direct, duplicate cross-feed tags, pending edits/deleted feeds,
+   LeastLoad, probes failing, fallback inside/outside pool, restart/reset and
+   disabled/stopped states. Compare sanitized results with local counters.
+4. Test slow/malformed endpoints, multiple tabs and many instances, hide/close,
+   concurrent Apply and PID replacement. Confirm bounded configd load and no leaks.
+
+## Задача 22 · проверка в Lab
+
+Только отдельная тестовая сборка 3.3.0_2 из проверенного SHA. Зафиксируйте
+версии OPNsense, Xray, plugins и хеш пакета. Не публикуйте пакет в подписанных
+репозиториях. На старых экземплярах оставьте порт пустым. Для LeastLoad укажите
+свободный порт 1024–65535 и примените настройки. **Локальные debug/vars и pprof
+доступны без авторизации**, в том числе через прокси с доступом к loopback.
+
+В прямом режиме счётчики недоступны. Примените настройки повторно для удаления старого порта.
+Публикация требует проверки кода, приёмки в Lab и отдельного согласования версии и подписи.
+
+Счётчики uplink/downlink показывают байты, включая возможные пробы. all/fail
+показывают число проверок и ошибок, delay — среднюю задержку в мс. Без времени
+измерения результаты исторические. Срок актуальности равен интервалу, умноженному
+на число проб. Выбор узлов и включение резерва неизвестны. Управляющий RPC
+отключён. Опрос каждые 10 с, отмена через 6 с, бюджет сбора 2,5 с плюс итоговая
+проверка, до 350 мс и 2 МиБ на экземпляр.
+
+В Lab проверьте обновление без перезапуска, права просмотра и запрет изменений,
+занятые порты, откат, прямой маршрут, одинаковые имена в разных подписках,
+LeastLoad, резерв, ошибки проб, остановку и смену PID. Сравните счётчики при
+нескольких вкладках, медленных ответах и параллельном применении настроек.
+
+## 3.3.0_2 logging and migration
+
+The native minute watchdog checks logs even with automatic service recovery off.
+Confirm the existing Xray watchdog autocron entry runs after package upgrade.
+Both writers append to /var/log/os-xray-UUID.log (0600). Their separate
+daemon(8) supervisors use -H -o and -P, while -p still identifies each child.
+No automatic restart flag is used. At 600 KiB the collector retains three
+plain generations, atomically replaces the active name and checks the locked
+supervisor PID, child command, parent relationship and open inode before HUP.
+No signal goes to a child. The private basename avoids overlapping newsyslog
+rules. The old newsyslog glob only covers legacy files. FreeBSD 15.1 newsyslog
+R supplies a signal number, not a per-file UUID.
+
+This is a periodic threshold, not a quota. Bursts can exceed it between runs.
+If reopening fails, the retry marker blocks further rotation until recovery.
+Inspect system warnings and the viewer. A failed supervisor open can require a
+controlled restart. A bounded fstat -n snapshot checks writable descriptors
+on every generation against verified owners, with a reader witness per inode.
+Keep the pending .next inode until all writers reopen. No truncation occurs.
+Unknown writers or missing owner records can block rotation indefinitely.
+Monitor free space during failures. Warnings repeat at most every 15 minutes
+per log. Inspect .retry and .degraded markers before recovery. Legacy empty
+retry markers require manual review with writers stopped. The boot viewer
+accepts only a fixed root-owned legacy summary when new history is absent.
+Older inherited descriptors cannot be redirected by
+installation. In Lab only, schedule a controlled restart of each legacy pair
+and verify both new supervisors. Never restart solely for logging on upgrade.
+The viewer also reads bounded legacy plain and bzip2 history for the same UUID.
+
+Boot hooks append fixed UTC start/result summaries to the last 150 records
+in /var/log/os-xray-boot.history. Each actual hook invocation can produce a
+pair. RAM-backed /var/log can lose prior boots. No package install, manual start
+or watchdog tick creates a boot event. In isolated Lab verify an actual reboot,
+both POST viewers, private modes, two live PIDs across rotation, retry and
+rollback, retention and old-to-new migration. Treat all log access as sensitive.
+
+## Журналы 3.3.0_2
+
+Проверьте ежеминутное задание watchdog. Xray и tun2socks пишут в общий журнал
+экземпляра. При 600 КиБ сохраняются три архива. При длительном сбое возможна
+задержка ротации без обрезки файлов. Контролируйте свободное место. Установка не меняет открытые дескрипторы.
+В Lab проверьте переход при плановом перезапуске экземпляра, ротацию без
+смены PID, повтор после ошибки и реальную загрузку. История загрузки содержит
+150 событий. При размещении /var/log в ОЗУ прошлая история может исчезнуть.

@@ -21,6 +21,11 @@
             <pattern>api/xray/subscription/*</pattern>
         </patterns>
     </acl_xray_subscription>
+    <acl_xray_dashboard>
+        <n>Xray: View dashboard</n>
+        <description>Read connection status and counters only</description>
+        <patterns><pattern>api/xray/service/dashboard</pattern></patterns>
+    </acl_xray_dashboard>
     <acl_xray_service>
         <n>Xray: Service control</n>
         <description>Allow access to Xray service control (start, stop, reconfigure, status)</description>

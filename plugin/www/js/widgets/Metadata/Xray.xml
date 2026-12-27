@@ -1,0 +1,11 @@
+<metadata>
+    <xray>
+        <filename>Xray.js</filename>
+        <endpoints>
+            <endpoint>/api/xray/service/dashboard</endpoint>
+        </endpoints>
+        <translations>
+            <title>Xray connections</title>
+        </translations>
+    </xray>
+</metadata>

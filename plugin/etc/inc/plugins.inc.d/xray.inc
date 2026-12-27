@@ -25,8 +25,8 @@ function xray_configure_do(bool $verbose = false): void
 {
     $ctrl='/usr/local/opnsense/scripts/Xray/xray-service-control.php';
     exec('/usr/local/bin/php '.escapeshellarg($ctrl).' boot 2>&1',$out,$rc);
-    if ($verbose) echo implode("\n",$out)."\n";
-    if ($rc !== 0) error_log('Xray boot lifecycle failed: '.implode(' ',$out));
+    if ($verbose) echo $rc === 0 ? "Xray boot completed\n" : "Xray boot failed\n";
+    if ($rc !== 0) error_log('Xray boot lifecycle failed; check Boot Log');
 }
 
 /**
