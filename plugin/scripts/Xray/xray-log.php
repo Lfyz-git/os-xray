@@ -39,8 +39,11 @@ if ($boot) {
         $fd = @fopen($legacy, 're');
         $st = $fd ? fstat($fd) : null;
         if ($st && $st['size'] < 256 && $st['uid'] === 0 && $st['nlink'] === 1 && ($st['mode'] & 0170022) === 0100000 &&
-            preg_match('~^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\] Xray boot: (?:started|completed|failed; operation lock unavailable|failed; inspect controller output and per-instance logs)\n?$~D',
-                $summary = (string)fread($fd, 256))) {
+            preg_match('~^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d (?:UTC|(\d{10})(?:GMT|UTC)C)\] Xray boot: (?:started|completed|failed; operation lock unavailable|failed; inspect controller output and per-instance logs)\n?$~D',
+                $summary = (string)fread($fd, 256), $match) &&
+            (empty($match[1]) || str_starts_with($summary, gmdate('[Y-m-d H:i:s ', (int)$match[1])))) {
+            // Older gmdate formats expanded U and T into epoch and timezone.
+            $summary = preg_replace('~ \d{10}(?:GMT|UTC)C\]~', ' UTC]', $summary);
             exit("[Legacy boot summary]\n" . trim($summary) . "\n");
         }
     }

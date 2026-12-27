@@ -99,7 +99,7 @@ function dashboard_nodes(array $config, array $labels, ?array $data): array
 // Two bounded snapshots per collection, independent of the number of instances.
 function dashboard_snapshot(): array
 {
-    exec('/usr/bin/timeout 1 /bin/ps -axww -o pid=,lstart=,command= 2>/dev/null', $lines, $rc);
+    exec('/usr/bin/timeout 1 /bin/ps -axww -o pid= -o lstart= -o command= 2>/dev/null', $lines, $rc);
     if ($rc !== 0 || !$lines) throw new RuntimeException();
     $processes = [];
     foreach ($lines as $line) {
