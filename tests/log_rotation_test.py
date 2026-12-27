@@ -54,7 +54,17 @@ with tempfile.TemporaryDirectory(prefix='osxraylogs') as tmp:
     legacy.unlink()
     legacy.symlink_to(log)
     assert 'No boot' in read('--boot')
+    for suffix in ('.0', '.next', '.2'):
+        native = Path(str(log)+suffix)
+        native.write_text('native event\n')
+        assert read() == 'native event\n'
+        assert read('../bad') == 'Select a valid Xray instance.\n'
+        native.unlink()
+    old.write_text('legacy plain\n')
+    assert 'Legacy history' in read() and read().endswith('legacy plain\n')
     log.touch()
+    assert read() == 'legacy plain\n'
+    old.unlink()
     assert 'No recent' in read()
     old.write_text('newsyslog: logfile turned over due to size>600K\n')
     compressed = Path(str(old)+'.0.bz2')
@@ -63,6 +73,9 @@ with tempfile.TemporaryDirectory(prefix='osxraylogs') as tmp:
     assert 'No log' in read('1'+uuid[1:])
     log.unlink()
     assert 'Legacy history' in read()
+    old.unlink()
+    assert 'Legacy history' in read() and read().endswith('old-event\n')
+    old.touch()
     log.touch()
     compressed.write_bytes(bz2.compress(b'x' * 2200000))
     assert 'oversized' in read()
