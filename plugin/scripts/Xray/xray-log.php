@@ -61,9 +61,15 @@ if ($boot) {
 $rows = [];
 $errors = false;
 $found = false;
+$legacyFound = false;
 foreach ($paths as $path) {
     if (!file_exists($path) && !is_link($path)) continue;
     $found = true;
+    if (str_starts_with(basename($path), 'xray-core-') && !is_link($path) && is_file($path)) {
+        $legacyFound = true;
+    }
+    // Check remaining names for legacy history without reading more rows.
+    if (count($rows) === $limit) continue;
     try {
         $body = xray_log_tail($path);
         $end = strlen($body);
@@ -91,9 +97,8 @@ foreach ($paths as $path) {
     } catch (Throwable $e) {
         $errors = true;
     }
-    if (count($rows) === $limit) break;
 }
-if (!$boot && !is_file("/var/log/os-xray-$arg.log") && $found) {
+if (!$boot && !is_file("/var/log/os-xray-$arg.log") && $legacyFound) {
     echo "[Legacy history. A controlled restart is required for new logging.]\n";
 }
 if (!$boot && (is_file("/var/log/os-xray-$arg.log.retry") || is_file("/var/log/os-xray-$arg.log.degraded"))) {
