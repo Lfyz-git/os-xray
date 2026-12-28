@@ -2,11 +2,27 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const code = fs.readFileSync(__dirname + '/../plugin/www/js/widgets/Xray.js', 'utf8');
+const mounted = new Map();
+class Element {
+    constructor() { this.empty(); }
+    attr(key, value) { this[key] = value; return this; }
+    prop(key, value) {
+        if (key === 'outerHTML') return `<div id="${this.id || ''}">${this.content}</div>`;
+        return this.attr(key, value);
+    }
+    empty() { this.content = ''; return this; }
+    text(value) { this.content = value; return this; }
+    append(...items) { for (const item of items) this.content += item.content; return this; }
+    find() { return {toArray: () => []}; }
+}
 const requests = [];
 let timeout;
 const Widget = vm.runInNewContext(code.replace('export default ', '') + '\nXray',
     {
-        BaseTableWidget: class { onWidgetClose() {} onVisibilityChanged() {} },
+        crypto: require('node:crypto').webcrypto,
+        document: {getElementById: id => mounted.get(id) || null},
+        $: value => typeof value === 'string' ? new Element() : value,
+        BaseTableWidget: class { setId(id) { this.id = id; } onMarkupRendered() {} onWidgetClose() {} onVisibilityChanged() {} },
         AbortController, setTimeout(fn) { timeout = fn; }, clearTimeout() {},
         fetch(url, {signal}) {
             return new Promise(resolve => requests.push({signal, resolve}));
@@ -89,7 +105,47 @@ async function lifecycle() {
     assert.equal(requests.length, 3);
     assert.equal(messages.length, 2);
 }
-lifecycle().then(() => console.log('Dashboard fixtures passed')).catch(e => {
+async function mount(id) {
+    const instance = new Widget();
+    instance.setId(id);
+    const detached = instance.getMarkup();
+    const html = detached.prop('outerHTML');
+    const [, key, text] = html.match(/^<div id="([^"]*)">(.*)<\/div>$/);
+    const visible = new Element().attr('id', key).text(text);
+    mounted.set(key, visible);
+    await instance.onMarkupRendered();
+    return {instance, visible, detached};
+}
+
+async function rendering() {
+    const a = await mount('xray:1');
+    const lab = {time: 1798419707, instances: [{
+        id: '3dd6659c-ceaa-47df-8db7-9cbf1af2f359', name: 'Example ins',
+        enabled: true, core: true, tun: true, metrics: 'unavailable without Burst Observatory',
+        confirmed: false, source: null, configured: 'Example-Subscription default Example-Node-2', balance: null,
+        nodes: [{id: 'node', name: 'Example-Node-2', member: false, fallback: false,
+            up: null, down: null, probes: null, failed: null, delay: null, probeTime: null, window: null}]
+    }]};
+    async function refresh(target, data) {
+        const tick = target.instance.onWidgetTick();
+        requests.at(-1).resolve({ok: !!data, json: async () => data});
+        await tick;
+    }
+    await refresh(a, lab);
+    assert.match(a.visible.content, /Example ins.*Example-Node-2.*unavailable without Burst Observatory/);
+    assert.equal(a.detached.content, 'Loading Xray…');
+    const b = await mount('xray[2]');
+    assert.notEqual(a.visible.id, b.visible.id);
+    await refresh(b, {time: 10, instances: []});
+    assert.equal(b.visible.content, 'No Xray instances configured');
+    await refresh(b, null);
+    assert.match(b.visible.content, /unavailable.*stale/);
+    assert.match(a.visible.content, /Example ins/);
+    assert.equal(b.detached.content, 'Loading Xray…');
+    mounted.delete(b.visible.id);
+    await assert.rejects(async () => b.instance.onMarkupRendered(), /not mounted/);
+}
+lifecycle().then(rendering).then(() => console.log('Dashboard fixtures passed')).catch(e => {
     console.error(e);
     process.exitCode = 1;
 });
