@@ -2,6 +2,7 @@ export default class Xray extends BaseTableWidget {
     constructor() {
         super();
         this.tickTimeout = 10;
+        this.panelId = 'xray-panel-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
         this.previous = new Map();
     }
 
@@ -10,8 +11,14 @@ export default class Xray extends BaseTableWidget {
     }
 
     getMarkup() {
-        this.panel = $('<div style="overflow-wrap:anywhere">').text('Loading Xray…');
-        return this.panel;
+        return $('<div style="overflow-wrap:anywhere">').attr('id', this.panelId).text('Loading Xray…');
+    }
+
+    onMarkupRendered() {
+        // WidgetInstance serializes getMarkup() before mounting a new DOM node.
+        const panel = document.getElementById(this.panelId);
+        if (!panel) throw new Error('Xray widget panel not mounted');
+        this.panel = $(panel);
     }
 
     activity(row, node, time, next) {
@@ -69,6 +76,7 @@ export default class Xray extends BaseTableWidget {
     onWidgetClose() {
         this.closed = true;
         this.request?.abort();
+        this.panel = null;
         super.onWidgetClose();
     }
 
@@ -83,7 +91,7 @@ export default class Xray extends BaseTableWidget {
     }
 
     async onWidgetTick() {
-        if (this.request || this.closed || this.hidden) return;
+        if (!this.panel || this.request || this.closed || this.hidden) return;
         const request = this.request = new AbortController();
         const timer = setTimeout(() => request.abort(), 6000);
         try {
