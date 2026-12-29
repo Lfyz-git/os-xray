@@ -215,12 +215,6 @@ export default class Xray extends BaseTableWidget {
         const telemetry = row.metrics === 'live' ? 'Node telemetry: live' : 'Node telemetry: ' + (row.metrics || 'unavailable');
         overview.append(this.element('div', telemetry, 'font-size:11px;opacity:.85;margin-top:3px'));
         const activity = row.nodes.map(n => this.activity(row, n, row.sample ?? time, next));
-        const active = row.nodes.filter((n, i) => (activity[i]?.up ?? 0n) > 0n || (activity[i]?.down ?? 0n) > 0n);
-        if (row.balance && row.metrics === 'live') {
-            const knownCounters = activity.some(d => d?.up != null || d?.down != null);
-            overview.append(this.block('Observed outbound activity (incl. probes)', active.length ?
-                active.map(n => n.name).join(' · ') : knownCounters ? 'No counter change' : 'Waiting for counters'));
-        }
         body.append(this.element('div', row.balance ? 'LeastLoad picks connections from the preferred pool; outbound counters may include probes.' :
             'TUN traffic measures interface throughput.', 'font-size:11px;opacity:.8'));
         for (const [i, n] of row.nodes.entries()) {
