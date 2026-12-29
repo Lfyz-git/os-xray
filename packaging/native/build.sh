@@ -27,7 +27,7 @@ PORT="$WORK/plugins/security/xray"
 [ ! -L "$WORK/plugins/security" ] || exit 1
 rm -rf "$PORT"
 mkdir -p "$DEST" "$PORT"
-VERSION=3.4.0_1
+VERSION=3.4.0_2
 # Use pinned, checksummed upstream release to construct a separate binary
 # dependency package, NOT to overwrite FreeBSD or OPNsense-owned executables.
 fetch -o "$WORK/tun2socks.zip" "$T2S_URL"

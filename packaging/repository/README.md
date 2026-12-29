@@ -4,7 +4,7 @@ Two signed channels are hosted on GitHub Pages under `Lfyz-git/os-xray`:
 **stable**, intended for native releases, and **test**, retained for
 evaluation. Both currently contain the same two packages:
 
-- `os-xray-3.4.0_1.pkg` — native OPNsense plugin with Dashboard and logging.
+- `os-xray-3.4.0_2.pkg` — native OPNsense plugin with Dashboard, logging and corrected IPv6 listener validation.
 - `xray-tun2socks-2.7.0.pkg` — separate, checksum-verified dependency.
 
 `xray-core` and `php85-curl` remain dependencies from **OPNsense**,

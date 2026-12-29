@@ -1,3 +1,9 @@
+## [3.4.0_2] — 2026-12-29
+
+- Fix TCP listener validation when IPv6 addresses exceed the default output width; restore automatic and manual metrics port configuration in affected environments.
+
+---
+
 ## [3.4.0_1] — 2026-12-29
 
 - Use generic example labels and addresses in interface hints and documentation. No runtime behavior changes.

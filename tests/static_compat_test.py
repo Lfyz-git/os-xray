@@ -107,7 +107,7 @@ build = (root / 'packaging/native/build.sh').read_text()
 # The approved native release replaces the RC-only gate; signing/deployment
 # remains guarded separately in the publication workflow.
 assert 'XRAY_DASHBOARD_RC' not in build
-assert '3.3.0_1' not in build and 'VERSION=3.4.0_1' in build
+assert '3.3.0_1' not in build and 'VERSION=3.4.0_2' in build
 makefile = (root / 'packaging/native/Makefile').read_text()
 assert re.search(r'^PLUGIN_VERSION=\s+3\.4\.0$', makefile, re.M)
 assert re.search(r'^PLUGIN_REVISION=\s+1$', makefile, re.M)

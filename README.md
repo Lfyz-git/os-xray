@@ -70,7 +70,7 @@ Firewall Rules (selective routing)
 
 ---
 
-**Current release:** `v3.4.0` is native OPNsense package `os-xray 3.4.0_1`. The `xray-core` executable comes from the official OPNsense repository and can be independently updated via **Advanced**; `xray-tun2socks 2.7.0` is a separate dependency from our signed repository. The pinned Xray 26.3.27 version applies **only to the archived v3.2.1 script installer**.
+**Current release:** `v3.4.0` is native OPNsense package `os-xray 3.4.0_2`. The `xray-core` executable comes from the official OPNsense repository and can be independently updated via **Advanced**; `xray-tun2socks 2.7.0` is a separate dependency from our signed repository. The pinned Xray 26.3.27 version applies **only to the archived v3.2.1 script installer**.
 
 ## Recommended installation: native v3.4.0 package
 

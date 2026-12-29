@@ -22,7 +22,7 @@ jobs:
           # Stable and test signed catalogues must be independently verified.
           grep -Fq 'pkg repo "$STABLE_REPO" "rsa:$KEY"' packaging/repository/build-signed-site.sh
           grep -Fq 'update -f -r os-xray' packaging/repository/build-signed-site.sh
-          grep -Fq "stable/repo/os-xray-3.4.0_1.pkg" .github/workflows/publish-native-test-repo.yml
+          grep -Fq "stable/repo/os-xray-3.4.0_2.pkg" .github/workflows/publish-native-test-repo.yml
           find plugin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           python3 - <<'PY'
           import pathlib
@@ -83,9 +83,9 @@ jobs:
           sign = Path('packaging/repository/build-signed-site.sh').read_text()
           assert 'PLUGIN_VERSION=        3.4.0' in makefile
           assert 'PLUGIN_REVISION=       1' in makefile
-          assert 'VERSION=3.4.0_1' in build
-          assert 'os-xray-3.4.0_1.pkg' in sign
-          assert 'os-xray-3.4.0_1.pkg' in workflow
+          assert 'VERSION=3.4.0_2' in build
+          assert 'os-xray-3.4.0_2.pkg' in sign
+          assert 'os-xray-3.4.0_2.pkg' in workflow
           assert Path('RELEASE_NOTES_v3.4.0.md').is_file()
           release = Path('.github/workflows/build-release.yml').read_text()
           assert "steps.version.outputs.native == 'true'" in release
