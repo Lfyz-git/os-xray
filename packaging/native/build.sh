@@ -3,11 +3,6 @@
 # Run inside FreeBSD 15.1 amd64 with opnsense/plugins checked out alongside.
 # No installation or migration on any operational firewall.
 set -eu
-[ "${XRAY_DASHBOARD_RC:-0}" = 1 ] || {
-    echo "Test candidate only: XRAY_DASHBOARD_RC=1 required" >&2
-    exit 1
-}
-
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 UPSTREAM="${OPNSENSE_PLUGINS_DIR:-$ROOT/opnsense-plugins}"
 DEST="${PACKAGE_OUTPUT_DIR:-$ROOT/dist}"
@@ -32,7 +27,7 @@ PORT="$WORK/plugins/security/xray"
 [ ! -L "$WORK/plugins/security" ] || exit 1
 rm -rf "$PORT"
 mkdir -p "$DEST" "$PORT"
-VERSION=3.3.0_2
+VERSION=3.4.0
 # Use pinned, checksummed upstream release to construct a separate binary
 # dependency package, NOT to overwrite FreeBSD or OPNsense-owned executables.
 fetch -o "$WORK/tun2socks.zip" "$T2S_URL"

@@ -4,7 +4,7 @@ Two signed channels are hosted on GitHub Pages under `Lfyz-git/os-xray`:
 **stable**, intended for native releases, and **test**, retained for
 OPNsense-Lab verification. Both currently contain the same two packages:
 
-- `os-xray-3.3.0_1.pkg` — native OPNsense plugin, first update after Lab validation.
+- `os-xray-3.4.0.pkg` — native OPNsense plugin with Dashboard and logging.
 - `xray-tun2socks-2.7.0.pkg` — separate, checksum-verified dependency.
 
 `xray-core` and `php85-curl` remain dependencies from **OPNsense**,
@@ -38,7 +38,7 @@ support commitment is required.
    administrator UI action; committing the workflow does not enable Pages.
 
 3. Actions → **Publish signed os-xray package repositories** → Run workflow on
-   `main`. The workflow pins the **same main commit** for both
+   `main`, with the **publish** checkbox explicitly enabled. Without it, the workflow uses a disposable key and never deploys Pages. The workflow pins the **same main commit** for both
    repository infrastructure and native-package source, then builds both
    native packages in an isolated FreeBSD 15.1 amd64 VM,
    signs both catalogues and verifies each using an isolated `pkg` client,
@@ -110,10 +110,9 @@ script-removal and reconfiguration plan **before** following these steps.
 
 ## Release boundaries
 
-- The publication workflow runs manually, never on ordinary pushes.
-- Only after the updated package passes OPNsense-Lab upgrade and runtime tests,
-  tag `v3.3.0`. The tag workflow creates a native GitHub Release linking this
-  signed repository; it does **not** publish an obsolete `install.sh` archive.
+- Ordinary feature-branch pushes run a disposable-key catalogue smoke test only. Real signing and deployment require manual dispatch on `main` with `publish` enabled.
+- After review, approved validation and a successful manual publication of both signed catalogues from the intended main SHA, tag that SHA `v3.4.0`. The tag workflow creates a native GitHub Release linking this signed repository; it does **not** publish an obsolete `install.sh` archive.
+- v3.4.0 acceptance is documented in its release notes; the maintainer explicitly accepted the outstanding live Lab scenarios without an additional run.
 - No migrator, legacy upgrade code, or backwards-compatibility tests.
 - The stable channel is separate from Lab's test channel. Do not enable both
   configurations simultaneously. Both are generated from the same verified

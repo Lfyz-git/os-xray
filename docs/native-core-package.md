@@ -1,4 +1,4 @@
-# Native OPNsense package: os-xray 3.3.0_1 (v3.3.0)
+# Native OPNsense package: os-xray 3.4.0 (v3.4.0)
 
 The standard native build is provided under `packaging/native/` and uses
 `opnsense/plugins/Mk/plugins.mk` to generate a genuine FreeBSD `.pkg`,
@@ -6,7 +6,7 @@ including OPNsense plugin metadata, generated package hooks and dependencies.
 
 ## Packages
 
-- **os-xray 3.3.0_1**: MVC/GUI, service actions, boot/cron integration, config
+- **os-xray 3.4.0**: MVC/GUI, service actions, boot/cron integration, config
   generator and subscription manager. No bundled Xray or tun2socks executable.
 - **xray-core**: regular OPNsense package (`security/xray-core`). The plugin
   uses `/usr/local/bin/xray`; its version is independent of os-xray.
@@ -27,10 +27,10 @@ On a FreeBSD build host, with `opnsense/plugins` checked out at
 `./opnsense-plugins` and build dependencies installed:
 
 ```sh
-XRAY_DASHBOARD_RC=1 sh packaging/native/build.sh
+sh packaging/native/build.sh
 ```
 
-Test output in `dist/`: `os-xray-3.3.0_2.pkg` and
+Build output in `dist/`: `os-xray-3.4.0.pkg` and
 `xray-tun2socks-2.7.0.pkg`. No installation on a running OPNsense system
 takes place during CI. The generated plugin package includes normal OPNsense
 post-install integration hooks, without running the old installer or Apply.
@@ -73,11 +73,9 @@ Do not treat the successfully tested native plugin package upgrade as proof
 that independent core upgrades are validated.
 There is no automatic core rollback or unattended upgrade.
 
-## Issue 22 · test-only dashboard candidate
+## Issue 22 · Dashboard
 
-Builds require explicit RC opt-in. Promotion requires independent review,
-Lab acceptance and a separate approved version and signing change. Never
-rebuild 3.3.0_1 from this branch.
+The internal 3.3.0_2 candidates remain test-only. Version 3.4.0 is the approved release version; building it does not deploy or sign with the publication key. See the release notes for actual Lab coverage and the remaining untested scenarios.
 
 Direct Xray outbound counters are unavailable. Interface-wide TUN throughput
 is collected independently from FreeBSD link counters (output = upload,
@@ -88,11 +86,8 @@ Only LeastLoad enables metrics. Reapply older direct candidates to remove
 existing listeners. The collector skips them even before Apply.
 
 The build-only native workflow uses the event commit SHA for the checkout and
-artifact name and requests **3.3.0_2** via XRAY_DASHBOARD_RC=1. Record the
-immutable reviewed SHA, plugins checkout SHA, package SHA-256 and exact dependency
-versions with the Lab result. Use an isolated disposable FreeBSD 15.1 amd64
-builder and an isolated OPNsense 26.7 Lab snapshot. Never feed this artifact to
-the signed catalogues. No legacy installer or model data migration is needed.
+artifact name. Use an isolated disposable FreeBSD 15.1 amd64
+builder and an isolated OPNsense 26.7 Lab snapshot. Record immutable source and package hashes. Never feed build-only artifacts to publication: the signed catalogues require a fresh rebuild on main. No legacy installer or model data migration is needed.
 The optional port field defaults to auto. Blank legacy values resolve to auto
 on the next explicit Apply or fresh initialization; existing running configs are
 not reconfigured by dashboard polling or the watchdog. Use off to disable.
@@ -148,7 +143,7 @@ fast. Collection rotates through instances within a 2.5 s soft deadline, with
 350 ms and 2 MiB per fetch. Final verification adds two commands capped at 1 s
 each. Busy, malformed, missing or overdue results must not reuse live values.
 
-Lab acceptance before promotion
+Lab acceptance checklist (remaining scenarios are not claimed as passed)
 
 1. Check actual pkg files, executable modes, upgrade from 3.3.0_1, unchanged
    legacy hash/PIDs, configd action registration, widget discovery and no-store.
@@ -163,19 +158,14 @@ Lab acceptance before promotion
 
 ## Задача 22 · проверка в Lab
 
-Только отдельная тестовая сборка 3.3.0_2 из проверенного SHA. Зафиксируйте
-версии OPNsense, Xray, plugins и хеш пакета. Не публикуйте пакет в подписанных
-репозиториях. На старых экземплярах оставьте порт пустым. Для LeastLoad укажите
-свободный порт 1024–65535 и примените настройки. **Локальные debug/vars и pprof
+Внутренние сборки 3.3.0_2 не публикуются; релизный пакет — 3.4.0. Зафиксируйте версии и хеш пакета. Порт метрик по умолчанию auto; для поддерживаемого LeastLoad достаточно применить настройки. При конфликте можно указать свободный порт 1024–65535 либо off. **Локальные debug/vars и pprof
 доступны без авторизации**, в том числе через прокси с доступом к loopback.
 
 В прямом режиме счётчики недоступны. Примените настройки повторно для удаления старого порта.
-Публикация требует проверки кода, приёмки в Lab и отдельного согласования версии и подписи.
+Публикация — только явным ручным запуском из main после проверки и согласования. Непроверенные в Lab сценарии отмечены в примечаниях к релизу.
 
 Счётчики uplink/downlink показывают байты, включая возможные пробы. all/fail
-показывают число проверок и ошибок, delay — среднюю задержку в мс. Без времени
-измерения результаты исторические. Срок актуальности равен интервалу, умноженному
-на число проб. Выбор узлов и включение резерва неизвестны. Управляющий RPC
+показывают число проверок и ошибок, delay — среднюю задержку в мс. При нулевом времени измерения показывается состояние по данным Burst без выдуманной отметки свежести. Фактический выбор узла и включение резерва неизвестны; виджет показывает расчётный предпочтительный пул. Управляющий RPC
 отключён. Опрос каждые 10 с, отмена через 6 с, бюджет сбора 2,5 с плюс итоговая
 проверка, до 350 мс и 2 МиБ на экземпляр.
 
@@ -184,7 +174,7 @@ Lab acceptance before promotion
 LeastLoad, резерв, ошибки проб, остановку и смену PID. Сравните счётчики при
 нескольких вкладках, медленных ответах и параллельном применении настроек.
 
-## 3.3.0_2 logging and migration
+## 3.4.0 logging and migration
 
 The native minute watchdog checks logs even with automatic service recovery off.
 Confirm the existing Xray watchdog autocron entry runs after package upgrade.
@@ -220,7 +210,7 @@ or watchdog tick creates a boot event. In isolated Lab verify an actual reboot,
 both POST viewers, private modes, two live PIDs across rotation, retry and
 rollback, retention and old-to-new migration. Treat all log access as sensitive.
 
-## Журналы 3.3.0_2
+## Журналы 3.4.0
 
 Проверьте ежеминутное задание watchdog. Xray и tun2socks пишут в общий журнал
 экземпляра. При 600 КиБ сохраняются три архива. При длительном сбое возможна
