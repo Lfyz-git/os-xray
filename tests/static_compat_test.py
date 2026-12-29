@@ -110,6 +110,6 @@ assert 'XRAY_DASHBOARD_RC' not in build
 assert '3.3.0_1' not in build and 'VERSION=3.4.0_2' in build
 makefile = (root / 'packaging/native/Makefile').read_text()
 assert re.search(r'^PLUGIN_VERSION=\s+3\.4\.0$', makefile, re.M)
-assert re.search(r'^PLUGIN_REVISION=\s+1$', makefile, re.M)
+assert re.search(r'^PLUGIN_REVISION=\s+2$', makefile, re.M)
 assert build.index('uname -s') < build.index('make -C "$PORT" package')
 print("static compatibility checks: OK")
