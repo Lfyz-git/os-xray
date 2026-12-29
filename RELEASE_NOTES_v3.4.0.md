@@ -12,6 +12,8 @@ The preferred pool is an estimate, not the actual node selected for an individua
 
 ## Installation and upgrade
 
+Package revision `3.4.0_1` uses updated example labels and form hints.
+
 Native packages for **OPNsense 26.7 / FreeBSD 15 amd64** are available through the signed package repository. Existing package installations can be updated via Firmware. Legacy script installations require a separate clean installation; automatic migration is not supported. Existing running processes adopt the new log handling after a controlled instance restart.
 
 [Installation and repository setup](https://github.com/Lfyz-git/os-xray/blob/main/packaging/repository/README.md)

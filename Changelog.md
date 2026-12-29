@@ -1,3 +1,9 @@
+## [3.4.0_1] — 2026-12-29
+
+- Use generic example labels and addresses in interface hints and documentation. No runtime behavior changes.
+
+---
+
 ## [3.4.0] — 2026-12-29
 
 ### Dashboard and logging (native OPNsense package)

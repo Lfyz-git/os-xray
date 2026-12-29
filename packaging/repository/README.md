@@ -4,7 +4,7 @@ Two signed channels are hosted on GitHub Pages under `Lfyz-git/os-xray`:
 **stable**, intended for native releases, and **test**, retained for
 evaluation. Both currently contain the same two packages:
 
-- `os-xray-3.4.0.pkg` — native OPNsense plugin with Dashboard and logging.
+- `os-xray-3.4.0_1.pkg` — native OPNsense plugin with Dashboard and logging.
 - `xray-tun2socks-2.7.0.pkg` — separate, checksum-verified dependency.
 
 `xray-core` and `php85-curl` remain dependencies from **OPNsense**,
@@ -111,7 +111,7 @@ script-removal and reconfiguration plan **before** following these steps.
 ## Release boundaries
 
 - Ordinary feature-branch pushes run a disposable-key catalogue smoke test only. Real signing and deployment require manual dispatch on `main` with `publish` enabled.
-- After review, approved validation and a successful manual publication of both signed catalogues from the intended main SHA, tag that SHA `v3.4.0`. The tag workflow creates a native GitHub Release linking this signed repository; it does **not** publish an obsolete `install.sh` archive.
+- For a new semantic release, tag the reviewed, successfully published commit. The tag workflow creates a native GitHub Release linking this signed repository; it does **not** publish an obsolete `install.sh` archive. Package-only revisions do not move existing release tags.
 - No migrator, legacy upgrade code, or backwards-compatibility tests.
 - The stable channel is separate from the test channel. Do not enable both
   configurations simultaneously. Both are generated from the same verified

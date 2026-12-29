@@ -1,4 +1,4 @@
-# Native OPNsense package: os-xray 3.4.0 (v3.4.0)
+# Native OPNsense package: os-xray 3.4.0_1 (v3.4.0)
 
 The standard native build is provided under `packaging/native/` and uses
 `opnsense/plugins/Mk/plugins.mk` to generate a genuine FreeBSD `.pkg`,
@@ -6,7 +6,7 @@ including OPNsense plugin metadata, generated package hooks and dependencies.
 
 ## Packages
 
-- **os-xray 3.4.0**: MVC/GUI, service actions, boot/cron integration, config
+- **os-xray 3.4.0_1**: MVC/GUI, service actions, boot/cron integration, config
   generator and subscription manager. No bundled Xray or tun2socks executable.
 - **xray-core**: regular OPNsense package (`security/xray-core`). The plugin
   uses `/usr/local/bin/xray`; its version is independent of os-xray.
@@ -30,7 +30,7 @@ On a FreeBSD build host, with `opnsense/plugins` checked out at
 sh packaging/native/build.sh
 ```
 
-Build output in `dist/`: `os-xray-3.4.0.pkg` and
+Build output in `dist/`: `os-xray-3.4.0_1.pkg` and
 `xray-tun2socks-2.7.0.pkg`. No installation on a running OPNsense system
 takes place during CI. The generated plugin package includes normal OPNsense
 post-install integration hooks, without running the old installer or Apply.
@@ -147,7 +147,7 @@ Technical verification checklist
 
 ## Dashboard · эксплуатация
 
-Внутренние сборки 3.3.0_2 не публикуются; релизный пакет — 3.4.0. Зафиксируйте версии и хеш пакета. Порт метрик по умолчанию auto; для поддерживаемого LeastLoad достаточно применить настройки. При конфликте можно указать свободный порт 1024–65535 либо off. **Локальные debug/vars и pprof
+Внутренние сборки 3.3.0_2 не публикуются; релизный пакет — 3.4.0_1. Зафиксируйте версии и хеш пакета. Порт метрик по умолчанию auto; для поддерживаемого LeastLoad достаточно применить настройки. При конфликте можно указать свободный порт 1024–65535 либо off. **Локальные debug/vars и pprof
 доступны без авторизации**, в том числе через прокси с доступом к loopback.
 
 В прямом режиме счётчики недоступны. Примените настройки повторно для удаления старого порта.
