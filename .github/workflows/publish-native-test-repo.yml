@@ -7,6 +7,7 @@ on:
     branches:
       - feature/22-xray-dashboard
     paths:
+      - '.github/workflows/compat-check.yml'
       - 'plugin/**'
       - 'packaging/**'
       - '.github/workflows/publish-native-test-repo.yml'

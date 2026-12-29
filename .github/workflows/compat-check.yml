@@ -75,7 +75,7 @@ jobs:
           assert 'actions/download-artifact@' not in workflow, "Never publish old CI artifacts"
           gate = "github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'"
           assert workflow.count("if: " + gate) == 4, "Key check, artifact, upload and deployment must be manual main publication only"
-          assert "PUBLISH: ${{ " + gate + " }}" in workflow
+          assert "PUBLISH: $" + "{{ " + gate + " }}" in workflow
           assert 'default: false' in workflow
           assert 'if [ "${PUBLISH:-false}" != "true" ]; then' in workflow
           makefile = Path('packaging/native/Makefile').read_text()

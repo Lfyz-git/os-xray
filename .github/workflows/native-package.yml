@@ -6,6 +6,7 @@ on:
       - 'feature/native-*'
       - 'feature/22-xray-dashboard'
     paths:
+      - '.github/workflows/compat-check.yml'
       - 'plugin/**'
       - 'packaging/**'
       - '.github/workflows/native-package.yml'
