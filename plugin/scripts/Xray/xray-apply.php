@@ -218,7 +218,7 @@ function xray_launch(array $c, ?array $network, ?string $hash): bool
 
 function xray_listener_table(): array
 {
-    exec('/usr/bin/timeout 1 /usr/bin/sockstat -46 -l -P tcp 2>/dev/null', $lines, $rc);
+    exec('/usr/bin/timeout 1 /usr/bin/sockstat -46 -l -w -P tcp 2>/dev/null', $lines, $rc);
     if ($rc !== 0 || !str_contains(array_shift($lines) ?? '', 'LOCAL ADDRESS')) {
         throw new RuntimeException('Cannot verify TCP listeners');
     }

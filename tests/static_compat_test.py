@@ -90,6 +90,7 @@ assert 'Gateway IP:            $MEMO_TUN_IP' not in installer
 assert "<version>3.1.2</version>" in model
 apply = (root / "plugin/scripts/Xray/xray-apply.php").read_text()
 assert "xray_check_resources(" in apply
+assert "sockstat -46 -l -w -P tcp" in apply
 assert "T2S_BIN, '--config " in apply
 assert "xray_setup_network($c, $network)" in apply
 assert "--reload-only" in svc and "--reload-only" in boot_hook
