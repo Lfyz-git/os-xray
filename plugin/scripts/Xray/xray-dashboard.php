@@ -96,6 +96,71 @@ function dashboard_nodes(array $config, array $labels, ?array $data): array
     return $nodes;
 }
 
+// Read only the interface-wide <Link#> row. Address rows duplicate a subset
+// of these counters and must not be added. In a TUN device, host output goes
+// to tun2socks (upload), and host input comes from tun2socks (download).
+function dashboard_tun_counters(array $lines): array
+{
+    $header = preg_split('/\s+/', trim(array_shift($lines) ?? ''));
+    $columns = array_flip($header);
+    foreach (['Name', 'Network', 'Ibytes', 'Obytes'] as $field) {
+        if (!isset($columns[$field])) return [];
+    }
+    $result = $duplicates = [];
+    foreach ($lines as $line) {
+        $parts = preg_split('/\s+/', trim($line));
+        if (count($parts) !== count($header)) continue;
+        $name = $parts[$columns['Name']];
+        $link = $parts[$columns['Network']];
+        $up = $parts[$columns['Obytes']];
+        $down = $parts[$columns['Ibytes']];
+        if (!preg_match('/^[a-z][a-z0-9]{0,13}[0-9]$/D', $name) ||
+            !preg_match('/^<Link#\d+>$/D', $link) ||
+            !preg_match('/^\d{1,20}$/D', $up) || !preg_match('/^\d{1,20}$/D', $down)) continue;
+        if (isset($result[$name])) $duplicates[$name] = true;
+        $result[$name] = ['link' => $link, 'up' => $up, 'down' => $down];
+    }
+    return array_diff_key($result, $duplicates);
+}
+
+// NativeTun exposes the owning PID in ifconfig. Verify it independently
+// from the generated YAML and the PID file; never attribute arbitrary NICs.
+function dashboard_tun_owners(array $lines): array
+{
+    $owners = $duplicates = [];
+    $iface = null;
+    foreach ($lines as $line) {
+        if (preg_match('/^(\S+):\s+flags=/', $line, $m)) {
+            $iface = preg_match('/^[a-z][a-z0-9]{0,13}[0-9]$/D', $m[1]) ? $m[1] : null;
+        }
+        if ($iface !== null && preg_match('/\bOpened by PID\s+(\d+)\b/', $line, $m)) {
+            if (isset($owners[$iface])) $duplicates[$iface] = true;
+            $owners[$iface] = (int)$m[1];
+        }
+    }
+    return array_diff_key($owners, $duplicates);
+}
+
+function dashboard_interface_owners(): array
+{
+    exec('/usr/bin/timeout 1 /sbin/ifconfig -a 2>/dev/null', $lines, $rc);
+    return $rc === 0 ? dashboard_tun_owners($lines) : [];
+}
+
+function dashboard_interface_counters(): array
+{
+    exec('/usr/bin/timeout 1 /usr/bin/netstat -ibn 2>/dev/null', $lines, $rc);
+    return $rc === 0 ? dashboard_tun_counters($lines) : [];
+}
+
+function dashboard_tunnel(array $counters, array $owners, string $iface, array $tun, int $sample): ?array
+{
+    if (!isset($counters[$iface]) || ($owners[$iface] ?? null) !== (int)$tun[0]) return null;
+    $node = $counters[$iface];
+    return ['up' => $node['up'], 'down' => $node['down'], 'sample' => $sample,
+        'generation' => hash('sha256', json_encode([$iface, $node['link'], $tun]))];
+}
+
 // Two bounded snapshots per collection, independent of the number of instances.
 function dashboard_snapshot(): array
 {
@@ -192,6 +257,10 @@ function xray_dashboard(): void
             'core' => null, 'tun' => null, 'metrics' => 'unavailable', 'nodes' => []];
     }
     $before = dashboard_snapshot();
+    $owners = hrtime(true) < $deadline ? dashboard_interface_owners() : [];
+    $counters = $owners && hrtime(true) < $deadline ? dashboard_interface_counters() : [];
+    $tunnelTime = time();
+    $tunnelChecks = [];
     $ids = array_keys($all);
     $offset = intdiv(time(), 10) % max(1, count($ids));
     foreach (array_merge(array_slice($ids, $offset), array_slice($ids, 0, $offset)) as $id) {
@@ -208,6 +277,19 @@ function xray_dashboard(): void
             if ($core && empty($config['outbounds'])) throw new RuntimeException();
             $matched = $core && trim((string)@file_get_contents(xray_applied_hash_path($id))) === xray_instance_hash($c);
             $rows[$id] = array_replace($rows[$id], dashboard_projection($c, $names, $config, $matched));
+            if ($core && $tun && $counters) {
+                try {
+                    $runtime = xray_runtime_config($id);
+                    $iface = $runtime['tun_iface'] ?? '';
+                    $tunnel = dashboard_tunnel($counters, $owners, $iface, $tun, $tunnelTime);
+                    if ($tunnel !== null) {
+                        $rows[$id]['tunnel'] = $tunnel;
+                        $tunnelChecks[$id] = [$iface, (int)$tun[0]];
+                    }
+                } catch (Throwable $e) {
+                    // Unknown interface counters must not hide node telemetry.
+                }
+            }
             if ($core && !dashboard_pollable($config)) {
                 $rows[$id]['metrics'] = 'unavailable without Burst Observatory';
                 continue;
@@ -234,6 +316,10 @@ function xray_dashboard(): void
         }
     }
     $after = dashboard_snapshot();
+    $afterOwners = $tunnelChecks ? dashboard_interface_owners() : [];
+    foreach ($tunnelChecks as $id => [$iface, $pid]) {
+        if (($afterOwners[$iface] ?? null) !== $pid) unset($rows[$id]['tunnel']);
+    }
     foreach ($checks as $id => $check) {
         [$core, $tun, $digest] = $check;
         try {
