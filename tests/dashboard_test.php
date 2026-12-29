@@ -67,9 +67,49 @@ $projection = dashboard_projection($both, [$a=>'East',$b=>'West'], $applied, tru
 check($projection['confirmed'] && count(array_unique(array_column($projection['nodes'], 'id'))) === 2);
 check(str_contains(json_encode($projection, JSON_UNESCAPED_SLASHES), 'East / A'));
 check(str_contains(json_encode($projection, JSON_UNESCAPED_SLASHES), 'West / A'));
+check(in_array('East / A', array_column($projection['nodes'], 'name'), true));
+check(in_array('West / A', array_column($projection['nodes'], 'name'), true));
 check(!str_contains(json_encode(dashboard_projection($both, [$a=>'Changed'], $applied, false)), 'SECRET'));
 check(xray_parse_listeners(['root xray 4 5 tcp4 127.0.0.1:18190 *:*',
     'root other 6 7 tcp6 *:18191 *:*']) === [18190 => $listeners, 18191 => [['6','*']]]);
+// Read-only preferred-pool estimate for os-xray's unweighted LeastLoad.
+// The core's report omits false, zero deviation and zero failure count.
+$selectionConfig = xray_build_config($c + ['metrics_port'=>'18190', 'route_mode'=>'leastLoad',
+    'balancer_nodes'=>'["A","B","C"]', 'balancer_fallback'=>'C',
+    'balancer_expected'=>'2', 'balancer_tolerance'=>'0.2']);
+$report = ['observatoryAvailable'=>true, 'observatory'=>[
+    'A'=>['alive'=>true,'delay'=>300,'health_ping'=>['all'=>10,'fail'=>2,'average'=>300000000,'deviation'=>2000000]],
+    'B'=>['alive'=>true,'delay'=>100,'health_ping'=>['all'=>10,'average'=>100000000,'deviation'=>3000000]],
+    'C'=>['alive'=>true,'delay'=>300,'health_ping'=>['all'=>10,'average'=>300000000,'deviation'=>2000000]],
+]];
+$hash = static fn($tag) => hash('sha256', $tag);
+$selection = dashboard_leastload_selection($selectionConfig, $report);
+// At equal deviation and average, fewer failed probes wins. B's mean
+// latency is lower but its higher deviation puts it outside expected=2.
+check($selection['mode'] === 'preferred' && $selection['nodes'] === [$hash('C'), $hash('A')]);
+check($selection['states'][$hash('B')] === 'standby');
+$report['observatory']['A']['health_ping']['fail'] = 3;
+$selection = dashboard_leastload_selection($selectionConfig, $report);
+check($selection['nodes'] === [$hash('C'), $hash('B')] && $selection['states'][$hash('A')] === 'excluded');
+$report['observatory']['B'] = ['health_ping'=>['all'=>10,'fail'=>10]];
+unset($report['observatory']['C']);
+$selection = dashboard_leastload_selection($selectionConfig, $report);
+check($selection['mode'] === 'fallback' && $selection['nodes'] === [$hash('C')]);
+check($selection['states'][$hash('B')] === 'excluded' && $selection['states'][$hash('C')] === 'fallback');
+$report['observatoryAvailable'] = false;
+check(dashboard_leastload_selection($selectionConfig, $report) === null);
+$report['observatoryAvailable'] = true;
+$report['observatory'] = [];
+check(dashboard_leastload_selection($selectionConfig, $report)['mode'] === 'fallback');
+$unsupported = $selectionConfig;
+$unsupported['routing']['balancers'][0]['strategy']['settings']['costs'] = [['match'=>'A','value'=>2]];
+check(dashboard_leastload_selection($unsupported, $report) === null);
+$report['observatory']['A'] = ['alive'=>true,'health_ping'=>['all'=>10,'fail'=>10]];
+check(dashboard_leastload_selection($selectionConfig, $report) === null);
+check(dashboard_decode('{"stats":{"outbound":{}}}')['observatoryAvailable'] === false);
+check(dashboard_decode('{"observatory":{}}')['observatoryAvailable'] === true);
+check(dashboard_label('node-0123456789abcdef0123-Example') === 'Unidentified node');
+
 $first = fopen(__FILE__, 'r');
 $second = fopen(__FILE__, 'r');
 check(dashboard_claim($first) && !dashboard_claim($second));

@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const code = fs.readFileSync(__dirname + '/../plugin/www/js/widgets/Xray.js', 'utf8');
 const mounted = new Map();
 class Element {
-    constructor() { this.children = []; this.value = ''; this.handlers = {}; }
+    constructor(markup = '') { this.children = []; this.value = ''; this.handlers = {}; this.markup = markup; this.scroll = 0; }
     attr(key, value) { this[key] = value; return this; }
     prop(key, value) {
         if (key === 'outerHTML') return '<div id="' + (this.id || '') + '">' + this.content + '</div>';
@@ -14,6 +14,7 @@ class Element {
         return this;
     }
     on(name, fn) { this.handlers[name] = fn; return this; }
+    scrollTop(value) { if (!arguments.length) return this.scroll; this.scroll = value; return this; }
     get content() { return [this.value, ...this.children.map(c => c.content)].filter(Boolean).join(' '); }
     empty() { this.value = ''; this.children.forEach(c => { c.parent = null; }); this.children = []; return this; }
     text(value) { this.empty(); this.value = String(value); return this; }
@@ -41,7 +42,7 @@ const Widget = vm.runInNewContext(code.replace('export default ', '') + '\nXray'
         crypto: require('node:crypto').webcrypto,
         sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value)},
         document: {getElementById: id => mounted.get(id) || null},
-        $: value => typeof value === 'string' ? new Element() : value,
+        $: value => typeof value === 'string' ? new Element(value) : value,
         BaseTableWidget: class { setId(id) { this.id = id; } onMarkupRendered() {} onWidgetClose() {} onVisibilityChanged() {} },
         AbortController, setTimeout(fn) { timeout = fn; }, clearTimeout() {},
         fetch(url, {signal}) {
@@ -80,9 +81,11 @@ assert.equal(tick(330), null);
 row.nodes[0].up = row.nodes[0].down = null;
 assert.equal(tick(340).up, null);
 assert.equal(widget.probe({probes: 2, failed: 3}, 50).status, 'No probe data');
-assert.equal(widget.probe({probes: 10, failed: 10}, 50).status, 'Freshness unknown');
+assert.equal(widget.probe({probes: 10, failed: 10}, 50).status, 'All probes failed');
+assert.equal(widget.probe({probes: 10, failed: 0, delay: 500, probeTime: 0}, 50).status, 'Probes OK');
+assert.match(widget.probe({probes: 10, failed: 0, probeTime: 0}, 50).title, /does not provide/);
 assert.equal(widget.probe({probes: 10, failed: 10, probeTime: 40, window: 10}, 50).tone, 'danger');
-assert.equal(widget.probe({probes: 8, failed: 1, delay: 22, probeTime: 1, window: 200}, 300).status, 'Stale');
+assert.equal(widget.probe({probes: 8, failed: 1, delay: 22, probeTime: 1, window: 200}, 500).status, 'Stale probes');
 assert.match(widget.probe({probes: 8, failed: 1, delay: 22, probeTime: 1, window: 200}, 100).detail, /22 ms.*12.5%/);
 assert.equal(widget.rate(1250000n, 10), '1 Mbit/s');
 assert.equal(widget.rate(0n, 10), '0 bit/s');
@@ -146,6 +149,7 @@ async function mount(id) {
 
 async function rendering() {
     const a = await mount('xray:1');
+    assert.match(a.detached.markup, /height:390px.*overflow-y:auto.*scrollbar-gutter:stable/);
     const lab = {time: 1798419707, instances: [{
         id: '3dd6659c-ceaa-47df-8db7-9cbf1af2f359', name: 'Example ins',
         enabled: true, core: true, tun: true, metrics: 'unavailable without Burst Observatory',
@@ -181,15 +185,24 @@ async function rendering() {
     lab.instances[0].sample = lab.time;
     lab.instances[0].nodes = [{id: 'a', name: 'A', member: true, fallback: true, up: '0', down: '0',
         probes: 10, failed: 1, delay: 22, probeTime: lab.time, window: 100}];
+    lab.instances[0].selection = {mode: 'preferred', nodes: ['a'], states: {a: 'preferred'}};
     await refresh(a, lab);
-    assert.match(view.body.content, /selection and fallback activation unknown.*A Member Fallback Probe failures/);
+    assert.match(view.body.content, /A Member Fallback Preferred Probe failures/);
+    assert.match(view.overview.content, /Estimated preferred pool A/);
+    assert.doesNotMatch(view.body.content, /Freshness unknown/);
+    a.visible.scrollTop(180);
     lab.time += 10;
     lab.instances[0].sample = lab.time;
     lab.instances[0].tunnel.sample = lab.time;
     lab.instances[0].nodes[0].up = '1250000';
     await refresh(a, lab);
     assert.match(view.body.content, /Bytes changed.*Outbound traffic.*1 Mbit\/s.*0 bit\/s/);
-    assert.match(view.overview.content, /Observed outbound bytes changed A/);
+    assert.match(view.overview.content, /Observed outbound activity \(incl\. probes\) A/);
+    assert.equal(a.visible.scrollTop(), 180);
+    lab.instances[0].selection = {mode: 'fallback', nodes: ['a'], states: {a: 'fallback'}};
+    await refresh(a, lab);
+    assert.match(view.overview.content, /Estimated fallback route A/);
+    assert.match(view.body.content, /Estimated fallback/);
     view.details.prop('open', false);
     await refresh(a, lab);
     assert.equal(view.details.prop('open'), false);
