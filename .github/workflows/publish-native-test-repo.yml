@@ -8,6 +8,7 @@ on:
       - feature/22-xray-dashboard
     paths:
       - '.github/workflows/compat-check.yml'
+      - 'tests/static_compat_test.py'
       - 'plugin/**'
       - 'packaging/**'
       - '.github/workflows/publish-native-test-repo.yml'
@@ -23,8 +24,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: os-xray-pkg-pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main' && 'os-xray-pkg-pages' || format('os-xray-catalogue-dry-run-{0}', github.ref) }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main') }}
 
 jobs:
   build-and-sign:
