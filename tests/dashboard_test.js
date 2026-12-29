@@ -197,7 +197,7 @@ async function rendering() {
     lab.instances[0].nodes[0].up = '1250000';
     await refresh(a, lab);
     assert.match(view.body.content, /Bytes changed.*Outbound traffic.*1 Mbit\/s.*0 bit\/s/);
-    assert.match(view.overview.content, /Observed outbound activity \(incl\. probes\) A/);
+    assert.doesNotMatch(view.overview.content, /Observed outbound activity|Bytes changed/);
     assert.equal(a.visible.scrollTop(), 180);
     lab.instances[0].selection = {mode: 'fallback', nodes: ['a'], states: {a: 'fallback'}};
     await refresh(a, lab);
