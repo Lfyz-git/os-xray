@@ -103,7 +103,16 @@ assert 'stop || die' in installer
 for script in [installer, upgrade]:
     assert script.index('for module in xray-config.php xray-apply.php') < script.index('for script in ')
 build = (root / 'packaging/native/build.sh').read_text()
-assert build.index('[ "${XRAY_DASHBOARD_RC:-0}" = 1 ] ||') < build.index('uname -s')
-assert '3.3.0_1' not in build and 'VERSION=3.3.0_2' in build
-assert re.search(r'^PLUGIN_REVISION=\s+2$', (root / 'packaging/native/Makefile').read_text(), re.M)
+# The approved native release replaces the RC-only gate; signing/deployment
+# remains guarded separately in the publication workflow.
+assert 'XRAY_DASHBOARD_RC' not in build
+assert '3.3.0_1' not in build and 'VERSION=3.4.0' in build
+makefile = (root / 'packaging/native/Makefile').read_text()
+assert re.search(r'^PLUGIN_VERSION=\s+3\.4\.0
+print("static compatibility checks: OK")
+, makefile, re.M)
+assert re.search(r'^PLUGIN_REVISION=\s+0
+print("static compatibility checks: OK")
+, makefile, re.M)
+assert build.index('uname -s') < build.index('make -C "$PORT" package')
 print("static compatibility checks: OK")
