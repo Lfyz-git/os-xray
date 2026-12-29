@@ -93,6 +93,7 @@ function xray_prepare_balancer_sources(array $c, array $sources): array
         // unsafe when names in different feeds collide or prefix one another.
         $display = trim(substr(preg_replace('/[^A-Za-z0-9_.-]+/', '_', $originalTag), 0, 36), '_');
         $tag = 'node-' . substr(hash('sha256', $key), 0, 20) . '-' . ($display ?: 'proxy');
+        $c['dashboard_labels'][$tag] = [$sourceId, $originalTag];
         if (!isset($seen[$key])) {
             $outbound = $matches[0];
             $outbound['tag'] = $tag;
@@ -369,6 +370,22 @@ function xray_build_config(array $c): array
             'routeOnly' => (string)($c['sniffing_route_only'] ?? '1') !== '0',
         ];
     }
+    $port = (string)($c['metrics_port'] ?? '');
+    if ($burst !== null && $port !== '') {
+        if (xray_metrics_port('127.0.0.1:' . $port) === $result['inbounds'][0]['port']) {
+            throw new InvalidArgumentException('Invalid or conflicting dashboard metrics port');
+        }
+        // Some versions register an internal metrics outbound even with listen.
+        $metricsTag = 'os-xray-metrics';
+        foreach (array_keys($tags) as $tag) {
+            if (str_starts_with($metricsTag, (string)$tag)) {
+                throw new InvalidArgumentException('Outbound prefix conflicts with dashboard metrics');
+            }
+        }
+        $result['metrics'] = ['tag' => $metricsTag, 'listen' => '127.0.0.1:' . (int)$port];
+        $result['stats'] = (object)[];
+        $result['policy']['system'] = ['statsOutboundUplink' => true, 'statsOutboundDownlink' => true];
+    }
     if ($burst !== null) {
         $result['burstObservatory'] = $burst;
     }
@@ -394,4 +411,78 @@ function xray_build_t2s_config(array $c): string
           . 'device: ' . yaml_scalar((string)$c['tun_iface']) . "\n"
           . 'mtu: ' . (int)$c['mtu'] . "\n"
           . "loglevel: info\n";
+}
+
+// Resolve automatic metrics ports once across the configured instances. Keep
+// explicit values, reserve all SOCKS ports, and allocate a predictable port
+// from 18190..28189 per instance. The existing preflight verifies OS listeners.
+function xray_resolve_metrics_ports(array $instances): array
+{
+    $used = $automatic = [];
+    foreach ($instances as $id => &$c) {
+        $socks = (int)($c['socks5_port'] ?? 10808);
+        if ($socks > 0 && $socks <= 65535) $used[$socks] = true;
+        if (($c['route_mode'] ?? '') !== 'leastLoad') {
+            $c['metrics_port'] = '';
+            continue;
+        }
+        $port = (string)($c['metrics_port'] ?? '');
+        if ($port === 'off') {
+            $c['metrics_port'] = '';
+        } elseif ($port === '' || $port === 'auto') {
+            // An unauthenticated debug endpoint could be reached via a
+            // network-exposed SOCKS listener. Require explicit opt-in there.
+            if (($c['socks5_listen'] ?? '127.0.0.1') !== '127.0.0.1') {
+                $c['metrics_port'] = '';
+            } else {
+                $automatic[$id] = $socks;
+            }
+        } elseif (ctype_digit($port) && (int)$port >= 1024 && (int)$port <= 65535) {
+            $used[(int)$port] = true;
+        }
+    }
+    unset($c);
+    ksort($automatic, SORT_STRING);
+    foreach ($automatic as $id => $socks) {
+        $offset = $socks >= 10808 && $socks < 20808 ? $socks - 10808 :
+            (int)hexdec(substr(hash('sha256', (string)$id), 0, 4)) % 10000;
+        $instances[$id]['metrics_port'] = 'auto'; // invalid, fail preflight if exhausted
+        for ($i = 0; $i < 10000; $i++) {
+            $port = 18190 + ($offset + $i) % 10000;
+            if (isset($used[$port])) continue;
+            $instances[$id]['metrics_port'] = (string)$port;
+            $used[$port] = true;
+            break;
+        }
+    }
+    return $instances;
+}
+
+function xray_metrics_port(string $address): int
+{
+    if (!preg_match('/^127\.0\.0\.1:([1-9][0-9]{3,4})$/D', $address, $m)
+        || (int)$m[1] < 1024 || (int)$m[1] > 65535) {
+        throw new InvalidArgumentException('Invalid loopback metrics endpoint');
+    }
+    return (int)$m[1];
+}
+
+function xray_parse_listeners(array $lines): array
+{
+    $table = [];
+    foreach ($lines as $line) {
+        if (!preg_match('/^\s*\S+\s+.+?\s+(\d+|-)\s+\S+\s+tcp[46]+\s+(\S+):(\d+)\s/i', $line, $m)) {
+            throw new RuntimeException('Unrecognized TCP listener');
+        }
+        $table[(int)$m[3]][] = [$m[1], $m[2]];
+    }
+    return $table;
+}
+
+function xray_listener_allowed(array $listeners, array $owners): bool
+{
+    foreach ($listeners as [$pid, $address]) {
+        if ($address !== '127.0.0.1' || !in_array((string)$pid, $owners, true)) return false;
+    }
+    return true;
 }

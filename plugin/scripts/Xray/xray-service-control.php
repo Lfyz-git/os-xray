@@ -11,8 +11,6 @@ define('XRAY_BIN',          '/usr/local/bin/xray');
 define('XRAY_CONF_DIR',     '/usr/local/etc/xray-core');
 define('T2S_BIN',           '/usr/local/libexec/os-xray/tun2socks');
 define('T2S_CONF_DIR',      '/usr/local/tun2socks');
-// BUG-7 FIX: stderr демонов в лог-файл вместо /dev/null
-define('XRAY_DAEMON_LOG',   '/var/log/xray-core.log'); // общий лог (fallback)
 define('XRAY_VERSION_FILE', '/usr/local/opnsense/version/xray');
 
 function xray_valid_instance_uuid(string $uuid): bool
@@ -49,7 +47,7 @@ function xray_stopped_flag(string $inst_uuid): string
 }
 function xray_instance_log(string $inst_uuid): string
 {
-    return "/var/log/xray-core-{$inst_uuid}.log";
+    return "/var/log/os-xray-{$inst_uuid}.log";
 }
 function xray_applied_hash_path(string $inst_uuid): string
 {
@@ -58,6 +56,8 @@ function xray_applied_hash_path(string $inst_uuid): string
 function xray_instance_hash(array $c): string
 {
     // Includes all parsed service settings; never persist the plaintext outbound.
+    unset($c['dashboard_labels']);
+    if (empty($c['metrics_port'])) unset($c['metrics_port']);
     return hash('sha256', json_encode($c, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 }
 
@@ -95,6 +95,7 @@ function xray_parse_instance($inst, bool $globalEnabled): array
         'routing_domain_strategy' => (string)($inst->routing_domain_strategy ?? 'IPIfNonMatch'),
         'outbound_config' => (string)($inst->outbound_config  ?? ''),
         'socks5_listen'   => (string)($inst->socks5_listen    ?? '127.0.0.1') ?: '127.0.0.1',
+        'metrics_port' => (string)($inst->route_mode ?? '') === 'leastLoad' ? (string)($inst->metrics_port ?? '') : '',
         'socks5_port'     => (int)(string)($inst->socks5_port ?? 10808) ?: 10808,
         'tun_iface'       => (string)($inst->tun_interface    ?? 'proxytun2socks0'),
         'mtu'             => (int)(string)($inst->mtu         ?? 1500),
@@ -158,7 +159,7 @@ function xray_get_all_instances(): array
         $c['inst_uuid'] = $inst_uuid;
         $result[$inst_uuid] = $c;
     }
-    return $result;
+    return xray_resolve_metrics_ports($result);
 }
 
 /**
@@ -335,11 +336,32 @@ function proc_kill(string $pidfile): bool
 
 function proc_start(string $bin, string $args, string $pidfile, string $logfile = ''): bool
 {
-    // daemon(8) detaches itself; do not add an untracked background shell.
-    $log = escapeshellarg($logfile !== '' ? $logfile : XRAY_DAEMON_LOG);
+    // -p remains the managed child. Only the separate -P owner reopens logs.
+    if (!preg_match('~^/var/log/os-xray-([a-fA-F0-9-]{36})\.log$~D', $logfile, $m)
+        || !xray_valid_instance_uuid($m[1]) || is_link($logfile) || is_link($pidfile . '.supervisor')
+        || (is_file($logfile) && stat($logfile)['nlink'] !== 1)
+        || (file_exists($logfile) && (!is_file($logfile) || !chmod($logfile, 0600)))) return false;
+    // daemon removes -p before -P. Wait for the previous supervisor to
+    // release its lock without removing or signalling the owner.
+    $parent = $pidfile . '.supervisor';
+    for ($attempt = 0; ; ++$attempt) {
+        clearstatcache(true, $parent);
+        if (is_link($parent)) return false;
+        if (!file_exists($parent)) break;
+        if (!is_file($parent)) return false;
+        $fd = @fopen($parent, 're');
+        if ($fd && flock($fd, LOCK_EX | LOCK_NB)) {
+            fclose($fd);
+            break;
+        }
+        if ($fd) fclose($fd);
+        if ($attempt >= 20) return false;
+        usleep(50000);
+    }
     if ($bin === XRAY_BIN) putenv('XRAY_LOCATION_ASSET=/usr/local/share/xray-core');
-    exec('/usr/sbin/daemon -p ' . escapeshellarg($pidfile)
-       . ' ' . escapeshellarg($bin) . ' ' . $args . ' >> ' . $log . ' 2>&1', $out, $rc);
+    exec('umask 077; /usr/sbin/daemon -H -o ' . escapeshellarg($logfile)
+       . ' -P ' . escapeshellarg($pidfile . '.supervisor') . ' -p ' . escapeshellarg($pidfile)
+       . ' ' . escapeshellarg($bin) . ' ' . $args . ' >/dev/null 2>&1', $out, $rc);
     return $rc === 0;
 }
 
@@ -582,12 +604,24 @@ function do_applied_config(string $inst_uuid): void
 }
 
 // A bounded, secret-free summary shared by the boot syshook and plugin hook.
-// Replace the previous event; never persist raw validator/controller output.
 function xray_boot_log(string $state): void
 {
-    $entry = gmdate('[Y-m-d H:i:s UTC]') . " Xray boot: {$state}\n";
-    if (!xray_atomic_write('/tmp/xray_syshook.log', $entry)) {
-        echo "WARNING: Cannot update Xray Boot log\n";
+    $file = '/var/log/os-xray-boot.history';
+    $lock = !is_link($file . '.lock') ? @fopen($file . '.lock', 'ce') : false;
+    try {
+        if (!$lock || !flock($lock, LOCK_EX) || is_link($file)) return;
+        $history = [];
+        if (file_exists($file)) {
+            if (!is_file($file) || filesize($file) > 32768) return;
+            $history = @file($file, FILE_IGNORE_NEW_LINES);
+            if ($history === false) return;
+            $history = preg_grep('/^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC\] Xray boot: (started|completed|failed; operation lock unavailable|failed; inspect per-instance logs)$/D', $history);
+        }
+        $history[] = gmdate('[Y-m-d H:i:s') . ' UTC]' . " Xray boot: {$state}";
+        $saved = xray_atomic_write($file, implode("\n", array_slice($history, -150)) . "\n");
+    } finally {
+        if ($lock) fclose($lock);
+        if (empty($saved)) echo "WARNING: Cannot update Xray Boot log\n";
     }
 }
 
@@ -602,12 +636,11 @@ if ($inst_uuid !== '' && !xray_valid_instance_uuid($inst_uuid)) {
     exit(1);
 }
 
+if ($action === 'boot') xray_boot_log('started');
 // Serialize all service mutations across profiles sharing a TUN.
 if (in_array($action, ['start', 'stop', 'restart', 'reconfigure', 'boot', 'watchdog'], true)) {
     $globalLock = fopen('/var/run/xray_service_operation.lock', 'ce');
     if ($globalLock === false || !flock($globalLock, LOCK_EX | LOCK_NB)) {
-        // Atomic log replacement takes no operation lock. Concurrent boot writers
-        // publish complete records; the last publication remains visible.
         if ($action === 'boot') xray_boot_log('failed; operation lock unavailable');
         echo "ERROR: Another Xray service operation is in progress.\n";
         exit(1);
@@ -621,7 +654,6 @@ switch ($action) {
     case 'reconfigure':
     case 'boot':
     case 'watchdog':
-        if ($action === 'boot') xray_boot_log('started');
         try {
             $ok = xray_apply_action($action, $inst_uuid);
         } catch (Throwable $e) {
@@ -633,9 +665,14 @@ switch ($action) {
         if (!empty($GLOBALS['xray_runtime_changed'])) {
             exec('/bin/sh /usr/local/etc/rc.syshook.d/start/50-xray --reload-only >/dev/null 2>&1 &');
         }
-        if ($action === 'boot') xray_boot_log($ok ? 'completed' : 'failed; inspect controller output and per-instance logs');
+        if ($action === 'boot') xray_boot_log($ok ? 'completed' : 'failed; inspect per-instance logs');
         echo $ok ? "OK\n" : "ERROR: One or more Xray operations failed; inspect preceding diagnostics.\n";
         exit($ok ? 0 : 1);
+
+    case 'dashboard':
+        require_once __DIR__ . '/xray-dashboard.php';
+        xray_dashboard();
+        break;
 
     case 'status':
         do_status($inst_uuid);

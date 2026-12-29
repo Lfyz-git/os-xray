@@ -1,3 +1,26 @@
+## [3.4.0] — 2026-12-29
+
+### Dashboard and logging (native OPNsense package)
+
+- Add the **Xray connections** Dashboard widget: service and TUN state, applied direct node or LeastLoad policy, estimated preferred pool, node health, latency, probe loss and outbound counters.
+- Add reset-safe TUN upload/download rates, separate from per-node outbound rates. Probe traffic may contribute to outbound counters; the widget does not claim to identify the actual selected connection or fallback activation.
+- Auto-assign local metrics ports for supported LeastLoad configurations; allow explicit override or disable. Preserve widget height and scroll state; remove internal IDs and misleading aggregate outbound activity.
+- Add private per-instance logs, bounded boot history, and watchdog-driven rotation with verified writers, safe reopen and recovery markers. Upgrade does not stop running tunnels; existing writers adopt new logs on a subsequent controlled restart.
+- Native package version 3.4.0 supersedes the internal 3.3.0_2 candidates. Publish signed repositories only by explicit main-branch dispatch; verify both signed catalogues independently before deployment.
+
+### Validation
+
+OPNsense test environment 26.7.11p3: iterative fixes through fix-009, package replacement without VPN restart, metrics and LeastLoad pool display; final fix-010 removed the misleading activity summary and passed automated tests without another Lab installation, as agreed. Log viewing was confirmed by the maintainer; complete live log migration/rotation and independent core upgrade, reboot and removal are not fully Lab-tested. See [release notes](RELEASE_NOTES_v3.4.0.md) for scope and limitations.
+
+---
+
+## [3.3.0] — Native package release
+
+- Native os-xray 3.3.0_1, separate xray-tun2socks dependency and signed package catalogues; GUI core update controls and OPNsense 26.7 compatibility.
+- See [v3.3.0 release notes](RELEASE_NOTES_v3.3.0.md).
+
+---
+
 ## [3.1.3] — 2026-10-16
 
 ### OPNsense 26.7 / FreeBSD 15.1 live-tested fixes

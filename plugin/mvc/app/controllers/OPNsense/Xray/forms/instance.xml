@@ -71,6 +71,13 @@
         <hint>e.g. 127.0.0.1 or 0.0.0.0</hint>
     </field>
     <field>
+        <id>instance.metrics_port</id>
+        <label>Dashboard metrics port</label>
+        <type>text</type>
+        <help>LeastLoad only. Auto (default) assigns a separate port for loopback-only SOCKS, starting at 18190. Network-exposed SOCKS requires an explicit port. Use off to disable or enter an unused port (1024–65535) to override. Apply enables Xray statistics and unauthenticated pprof debug endpoints on 127.0.0.1; local clients can access them. TUN throughput works without this port.</help>
+        <hint>auto (recommended), off, or 1024–65535</hint>
+    </field>
+    <field>
         <id>instance.socks5_port</id>
         <label>SOCKS5 Port</label>
         <type>text</type>

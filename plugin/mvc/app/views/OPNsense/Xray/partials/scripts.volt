@@ -450,12 +450,19 @@
         });
 
         // ── Logs ────────────────────────────────────────────────────
+        var logGeneration = {};
         function loadLog(apiEndpoint, preId, btnId) {
-            var uuid = $('#logInstanceSelect').val();
+            var uuid = preId === 'logCoreContent' ? $('#logInstanceSelect').val() : '';
+            var generation = logGeneration[preId] = (logGeneration[preId] || 0) + 1;
+            function current() {
+                return generation === logGeneration[preId] &&
+                    (preId !== 'logCoreContent' || uuid === $('#logInstanceSelect').val());
+            }
             var apiEndpointWithUuid = apiEndpoint + (uuid ? '/' + encodeURIComponent(uuid) : '');
             $('#' + btnId).prop('disabled', true);
             $('#' + preId).text("{{ lang._('Loading...') }}");
             $.post(apiEndpointWithUuid, null, function (data) {
+                if (!current()) return;
                 var text = (data && data.log) || "{{ lang._('Log is empty.') }}";
                 // Some log lines arrive with HTML entities (e.g. &gt;&gt;).
                 // Decode those textual delimiters, then use .text() so log
@@ -468,6 +475,7 @@
                 var pre = document.getElementById(preId);
                 if (pre) { pre.scrollTop = pre.scrollHeight; }
             }, 'json').fail(function (xhr) {
+                if (!current()) return;
                 $('#' + preId).text("{{ lang._('Error loading log:') }} " + xhr.status);
                 $('#' + btnId).prop('disabled', false);
             });

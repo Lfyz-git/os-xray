@@ -5,18 +5,27 @@ name: Publish signed os-xray package repositories
 on:
   push:
     branches:
-      - feature/native-pkg-test-repository
+      - feature/22-xray-dashboard
     paths:
-      - 'packaging/repository/**'
+      - '.github/workflows/compat-check.yml'
+      - 'tests/static_compat_test.py'
+      - 'plugin/**'
+      - 'packaging/**'
       - '.github/workflows/publish-native-test-repo.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish BOTH signed test and stable channels from main'
+        type: boolean
+        default: false
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: os-xray-pkg-pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main' && 'os-xray-pkg-pages' || format('os-xray-catalogue-dry-run-{0}', github.ref) }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main') }}
 
 jobs:
   build-and-sign:
@@ -24,8 +33,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
+      - name: Reject publication from non-main refs
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Public publishing is allowed only from main"
+          exit 1
       - name: Require key for public publishing only
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
         env:
           OS_XRAY_REPO_KEY_B64: ${{ secrets.OS_XRAY_REPO_KEY_B64 }}
         shell: bash
@@ -42,12 +56,14 @@ jobs:
       - name: Checkout repository infrastructure
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || 'feature/native-pkg-test-repository' }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
           path: infrastructure
-      - name: Checkout native package draft
+      - name: Checkout native package source
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || 'feature/native-core-package-ui' }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
           path: source
       - name: Checkout OPNsense plugin build system
         uses: actions/checkout@v4
@@ -57,11 +73,12 @@ jobs:
           path: source/opnsense-plugins
       - name: Build packages and sign repository in FreeBSD 15.1
         env:
-          OS_XRAY_REPO_KEY_B64: ${{ github.event_name == 'workflow_dispatch' && secrets.OS_XRAY_REPO_KEY_B64 || '' }}
+          OS_XRAY_REPO_KEY_B64: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main' && secrets.OS_XRAY_REPO_KEY_B64 || '' }}
+          PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main' }}
         uses: vmactions/freebsd-vm@v1
         with:
           release: '15.1'
-          envs: OS_XRAY_REPO_KEY_B64 GITHUB_EVENT_NAME
+          envs: OS_XRAY_REPO_KEY_B64 PUBLISH
           # Fail closed: NEVER publish from cached pkg metadata or old workflow artifacts.
           # A live official FreeBSD pkg catalogue and fresh downloads are required.
           prepare: |
@@ -97,7 +114,7 @@ jobs:
             # output from prior jobs must never be copied into a publication.
             rm -rf source/dist /tmp/os-xray-native-build
             sh source/packaging/native/build.sh
-            if [ "${GITHUB_EVENT_NAME:-}" != "workflow_dispatch" ]; then
+            if [ "${PUBLISH:-false}" != "true" ]; then
               # Disposable signing key verifies the pipeline, never published.
               umask 077
               openssl genrsa -out /tmp/os-xray-ci-private.key 3072
@@ -106,8 +123,7 @@ jobs:
               trap 'rm -f /tmp/os-xray-ci-private.key' EXIT
             fi
             sh infrastructure/packaging/repository/build-signed-site.sh source/dist site
-      - name: Pack signed repository for inspection
-        if: github.event_name == 'workflow_dispatch'
+      - name: Pack and verify signed repository layout
         shell: bash
         run: |
           set -euo pipefail
@@ -116,28 +132,28 @@ jobs:
           tar -czf os-xray-test-signed-repo.tar.gz -C site .
           test -s os-xray-test-signed-repo.tar.gz
           tar -tzf os-xray-test-signed-repo.tar.gz > repo-tar-contents.txt
-          grep -Fxq './FreeBSD:15:amd64/26.7/test/repo/os-xray-3.3.0_1.pkg' repo-tar-contents.txt
+          grep -Fxq './FreeBSD:15:amd64/26.7/test/repo/os-xray-3.4.0.pkg' repo-tar-contents.txt
           grep -Fxq './FreeBSD:15:amd64/26.7/test/repo/xray-tun2socks-2.7.0.pkg' repo-tar-contents.txt
-          grep -Fxq './FreeBSD:15:amd64/26.7/stable/repo/os-xray-3.3.0_1.pkg' repo-tar-contents.txt
+          grep -Fxq './FreeBSD:15:amd64/26.7/stable/repo/os-xray-3.4.0.pkg' repo-tar-contents.txt
           grep -Fxq './FreeBSD:15:amd64/26.7/stable/repo/xray-tun2socks-2.7.0.pkg' repo-tar-contents.txt
           grep -Fxq './os-xray.conf' repo-tar-contents.txt
           grep -Fxq './Keys/repo.pub' repo-tar-contents.txt
       - name: Preserve signed packages for inspection
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: os-xray-test-signed-freebsd15-amd64
+          name: os-xray-signed-freebsd15-amd64
           path: os-xray-test-signed-repo.tar.gz
           if-no-files-found: error
           retention-days: 30
       - name: Upload Pages site
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v4
         with:
           path: site/
 
   deploy:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
     name: Deploy signed repository to GitHub Pages
     needs: build-and-sign
     runs-on: ubuntu-latest

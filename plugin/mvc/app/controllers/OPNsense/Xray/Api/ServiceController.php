@@ -56,6 +56,13 @@ class ServiceController extends ApiMutableServiceControllerBase
         return ['status' => 'ok', 'status_msg' => $output];
     }
 
+    public function dashboardAction()
+    {
+        $this->response->setHeader('Cache-Control', 'no-store');
+        $data = json_decode((new Backend())->configdRun('xray dashboard'), true);
+        return is_array($data['instances'] ?? null) ? $data : ['status' => 'unavailable'];
+    }
+
     public function statusAction($uuid = '')
     {
         $uuid    = $this->sanitizeUuid((string)$uuid);
@@ -179,8 +186,10 @@ class ServiceController extends ApiMutableServiceControllerBase
             return ['result' => 'failed', 'message' => 'POST required'];
         }
         $backend = new Backend();
-        $uuid    = $this->sanitizeUuid((string)$uuid);
-        $output  = $backend->configdRun('xray xraylog' . ($uuid !== '' ? ' ' . $uuid : ''));
+        if (!preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iD', (string)$uuid)) {
+            return ['log' => 'Select a valid Xray instance.'];
+        }
+        $output = $backend->configdRun('xray xraylog ' . $uuid);
         return ['log' => $output];
     }
 

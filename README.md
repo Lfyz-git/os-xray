@@ -8,13 +8,16 @@
 [![OPNsense](https://img.shields.io/badge/OPNsense-26.7.x-blue)](https://opnsense.org)
 [![FreeBSD](https://img.shields.io/badge/FreeBSD-15.1%20amd64-red)](https://freebsd.org)
 
-**Xray-core VPN plugin for OPNsense** — independent Lfyz-git fork v3.3.0 (native OPNsense package)
+**Xray-core VPN plugin for OPNsense** — independent Lfyz-git fork v3.4.0 (native OPNsense package)
 
 Xray-core + tun2socks — native VPN client for OPNsense, with global subscriptions, selectable outbound nodes, LeastLoad balancing and per-instance routing rules.
 
 ---
 
 ## Features
+
+- **Dashboard** — applied node or estimated LeastLoad pool, Xray/TUN status, TUN traffic rates, node probes and outbound counters. Metrics default to local automatic ports in supported LeastLoad configurations; use off to disable. The pool is an estimate, not the actual route selected for a connection.
+- **Logs** — private per-instance history with safe rotation and bounded boot history; existing running writers adopt new log handling after a controlled restart.
 
 - **Subscriptions** — HTTPS URL or pasted VLESS links; names preserved; automatic refresh checks every 15 minutes (default refresh interval 360 minutes per source)
 - **Manual mode** — select one active node from a subscription; no unused outbound nodes in the applied configuration
@@ -27,7 +30,7 @@ Xray-core + tun2socks — native VPN client for OPNsense, with global subscripti
 - **VLESS import** — accepts share links (including xhttp, ws, grpc, h2 and kcp transport settings where present) and JSON outbound collections; the backend builds the SOCKS inbound and routing
 - VLESS+REALITY import supports current flat Xray 26.x settings and legacy vnext compatibility; REALITY supports password/publicKey compatibility
 - Tunnel management via GUI: **VPN → Xray**
-- The legacy v3.2.1 script installer detected existing configurations; **native v3.3.0 does not migrate script-installed settings**
+- The legacy v3.2.1 script installer detected existing configurations; **native packages do not migrate script-installed settings**
 - Compatible with OPNsense selective routing (Firewall Aliases + Rules + Gateway)
 - **Start / Stop / Restart buttons** — manage the service directly from GUI without page reload
 - **Validate Config button** — dry-run config through `xray -test` without stopping the service (in instance dialog footer)
@@ -67,9 +70,9 @@ Firewall Rules (selective routing)
 
 ---
 
-**Current release:** `v3.3.0` is native OPNsense package `os-xray 3.3.0_1`. The `xray-core` executable comes from the official OPNsense repository and can be independently updated via **Advanced**; `xray-tun2socks 2.7.0` is a separate dependency from our signed repository. The pinned Xray 26.3.27 version applies **only to the archived v3.2.1 script installer**.
+**Current release:** `v3.4.0` is native OPNsense package `os-xray 3.4.0`. The `xray-core` executable comes from the official OPNsense repository and can be independently updated via **Advanced**; `xray-tun2socks 2.7.0` is a separate dependency from our signed repository. The pinned Xray 26.3.27 version applies **only to the archived v3.2.1 script installer**.
 
-## Recommended installation: native v3.3.0 package
+## Recommended installation: native v3.4.0 package
 
 **OPNsense 26.7, amd64.** Add our signed package repository, independently verify the published key's SHA-256 fingerprint, then install `os-xray` via **System → Firmware → Plugins**. Full instructions and repository URL: [Native pkg repository](packaging/repository/README.md).
 
@@ -81,7 +84,7 @@ Further details: [Native package architecture and constraints](docs/native-core-
 
 ---
 
-## Archived v3.2.1 script installer (NOT for v3.3.0)
+## Archived v3.2.1 script installer (NOT for native packages)
 
 **Archived option 1 — via git clone**
 
