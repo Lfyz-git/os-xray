@@ -125,13 +125,23 @@ selector collisions. GET /debug/vars can independently expose the following.
   decimal strings. Deltas require the same process, file and node within 35 s.
   Probes can move counters. Neither user activity nor fallback activation is proven.
 - observatory[tag].health_ping.all and fail count probes (omitted zero fail
-  follows Go omitempty). delay is mean milliseconds. A missing or zero
-  last_try_time gives historical results only. For Unix seconds the display
-  marks data stale beyond interval × sampling (60 s × 10 by default).
+  follows Go omitempty). delay is mean milliseconds. In Xray 26.10.21
+  [Burst Observer](https://github.com/XTLS/Xray-core/blob/v26.10.21/app/observatory/burst/burstobserver.go)
+  last_try_time and last_seen_time are explicitly zero; the widget shows the
+  reported health without a fabricated timestamp. Burst discards samples past
+  twice the sampling period; if a valid Unix timestamp exists, stale is marked
+  beyond that window.
 - Membership and fallback use the applied selector and fallbackTag. Source
   names are current labels for matched IDs only. Unmatched hashes or differing
-  candidates leave applied identity unknown. GetBalancerInfo shares RoutingService
-  with OverrideBalancerTarget. Selection and eligibility remain unavailable.
+  candidates leave applied identity unknown. Stable node hashes are used only
+  internally, not rendered. The read-only estimate of the preferred pool uses
+  current Burst reports and os-xray's supported unweighted LeastLoad settings,
+  following the Xray 26.10.21 [strategy](https://github.com/XTLS/Xray-core/blob/v26.10.21/app/router/strategy_leastload.go).
+  Unsupported settings or inconsistent reports remain unknown. No routing RPC
+  is enabled: GetBalancerInfo shares RoutingService with OverrideBalancerTarget.
+  The estimate is not proof of actual selected routes, traffic or runtime override.
+  The widget has a fixed scrollable viewport, preserving expansion and scroll
+  state across refreshes.
 
 One GET every 10 s, abort at 6 s or on hide/close. Concurrent collectors fail
 fast. Collection rotates through instances within a 2.5 s soft deadline, with

@@ -13,7 +13,9 @@ export default class Xray extends BaseTableWidget {
     }
 
     getMarkup() {
-        return $('<div style="overflow-wrap:anywhere;text-align:left;padding:4px">').attr('id', this.panelId).text('Loading Xray…');
+        // OPNsense asks GridStack to resize after every tick. A fixed viewport
+        // keeps the dashboard geometry stable while all cards remain scrollable.
+        return $('<div style="height:390px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;overflow-anchor:none;overflow-wrap:anywhere;text-align:left;padding:4px">').attr('id', this.panelId).text('Loading Xray…');
     }
 
     onMarkupRendered() {
@@ -83,16 +85,16 @@ export default class Xray extends BaseTableWidget {
         const age = time - n.probeTime;
         const valid = Number.isSafeInteger(n.probeTime) && n.probeTime > 0 &&
             age >= 0 && Number.isSafeInteger(n.window) && n.window > 0;
-        const fresh = valid && age <= n.window;
-        const status = !valid ? 'Freshness unknown' : !fresh ? 'Stale' :
+        const stale = valid && age > n.window * 2;
+        const status = stale ? 'Stale probes' :
             n.failed === n.probes ? 'All probes failed' : n.failed > 0 ? 'Probe failures' : 'Probes OK';
-        const tone = !fresh ? 'neutral' : n.failed === n.probes ? 'danger' :
+        const tone = stale ? 'neutral' : n.failed === n.probes ? 'danger' :
             n.failed > 0 ? 'warning' : 'success';
         const ratio = (100 * n.failed / n.probes).toFixed(1);
         const detail = 'Latency ' + (n.delay ?? '—') + (n.delay == null ? '' : ' ms') +
-            ' · Loss ' + ratio + '% (' + n.failed + '/' + n.probes + ')' +
-            (valid ? ' · Last sample ' + age + 's ago' : '');
-        return {status, tone, detail};
+            ' · Probe loss ' + ratio + '% (' + n.failed + '/' + n.probes + ')';
+        const title = valid ? 'Last probe ' + age + 's ago' : 'Burst Observatory does not provide the last probe timestamp';
+        return {status, tone, detail, title};
     }
 
     element(tag, value, style) {
@@ -106,7 +108,7 @@ export default class Xray extends BaseTableWidget {
         const colors = {success: '#166534', danger: '#b91c1c', warning: '#92400e',
             neutral: '#475569', info: '#1e40af'};
         return this.element('span', value, 'display:inline-block;padding:2px 6px;margin:1px 3px 1px 0;' +
-            'border-radius:4px;font-size:11px;line-height:1.4;color:#fff;background:' + colors[tone]);
+            'max-width:100%;overflow-wrap:anywhere;border-radius:4px;font-size:11px;line-height:1.4;color:#fff;background:' + colors[tone]);
     }
 
     state(name, value, enabled) {
@@ -160,7 +162,7 @@ export default class Xray extends BaseTableWidget {
         details.attr('data-id', id).prop('open', this.savedOpen(id));
         details.on('toggle', () => this.saveOpen(id, details.prop('open')));
         const summary = this.element('summary', undefined, 'cursor:pointer;font-weight:600;font-size:12px');
-        const body = this.element('div', undefined, 'padding-top:5px;max-height:360px;overflow-y:auto');
+        const body = this.element('div', undefined, 'padding-top:5px');
         details.append(summary, body);
         root.append(overview, details);
         const view = {root, overview, details, summary, body};
@@ -186,21 +188,41 @@ export default class Xray extends BaseTableWidget {
         if (!row.enabled) states.append(this.badge('Disabled', 'neutral'));
         if (row.core && !row.confirmed) states.append(this.badge('Settings unverified', 'warning'));
         overview.append(title, states);
-        const mode = row.balance || (row.nodes.length ? row.nodes[0].name : 'Unavailable');
+        const mode = row.balance ? (row.balance.endsWith(' / leastLoad') ? 'LeastLoad' : row.balance) :
+            (row.nodes.length ? row.nodes[0].name : 'Unavailable');
         const label = row.balance ? 'Balancer' : 'Default node';
         overview.append(this.block((row.core === true ? 'Applied ' : 'Configured ') + label.toLowerCase(), mode));
         if (row.source) overview.append(this.block('Subscription', row.source));
+        const selection = row.metrics === 'live' && row.selection && Array.isArray(row.selection.nodes) &&
+            ['preferred', 'fallback'].includes(row.selection.mode) ? row.selection : null;
+        if (row.balance) {
+            const preferred = selection?.nodes.map(id => row.nodes.find(n => n.id === id)?.name);
+            const known = preferred?.length && preferred.every(n => typeof n === 'string');
+            const selectionLabel = selection?.mode === 'fallback' ? 'Estimated fallback route' : 'Estimated preferred pool';
+            const selectedBlock = this.element('div', undefined, 'padding:5px 0;border-top:1px solid rgba(128,128,128,.25)');
+            selectedBlock.append(this.element('div', selectionLabel, 'font-size:11px;opacity:.8'));
+            selectedBlock.attr('title', 'Calculated from the current probe snapshot for new connections; not a record of actual routing or overrides.');
+            if (known) {
+                for (const name of preferred) selectedBlock.append(this.badge(name, selection.mode === 'fallback' ? 'warning' : 'success'));
+            } else {
+                selectedBlock.append(this.badge('Not available', 'neutral'));
+            }
+            overview.append(selectedBlock);
+        }
         overview.append(this.rates('TUN traffic', this.tunnelActivity(row, next)));
         if (!row.tunnel && row.tun) overview.append(this.element('div', 'Interface counters unavailable', 'font-size:11px;opacity:.8'));
         if (row.core && !row.confirmed) body.append(this.block('Configured (not verified as applied)', row.configured || 'Unknown'));
-        if (row.balance) body.append(this.element('div', 'Balancer selection and fallback activation unknown', 'font-size:11px;opacity:.8'));
         const telemetry = row.metrics === 'live' ? 'Node telemetry: live' : 'Node telemetry: ' + (row.metrics || 'unavailable');
         overview.append(this.element('div', telemetry, 'font-size:11px;opacity:.85;margin-top:3px'));
         const activity = row.nodes.map(n => this.activity(row, n, row.sample ?? time, next));
         const active = row.nodes.filter((n, i) => (activity[i]?.up ?? 0n) > 0n || (activity[i]?.down ?? 0n) > 0n);
-        if (row.balance && active.length) overview.append(this.block('Observed outbound bytes changed', active.map(n => n.name).join(', ')));
-        body.append(this.element('div', 'Node counters may include probes; TUN traffic is interface throughput, not a speed test.',
-            'font-size:11px;opacity:.8'));
+        if (row.balance && row.metrics === 'live') {
+            const knownCounters = activity.some(d => d?.up != null || d?.down != null);
+            overview.append(this.block('Observed outbound activity (incl. probes)', active.length ?
+                active.map(n => n.name).join(' · ') : knownCounters ? 'No counter change' : 'Waiting for counters'));
+        }
+        body.append(this.element('div', row.balance ? 'LeastLoad picks connections from the preferred pool; outbound counters may include probes.' :
+            'TUN traffic measures interface throughput.', 'font-size:11px;opacity:.8'));
         for (const [i, n] of row.nodes.entries()) {
             const delta = activity[i];
             const card = this.element('div', undefined, 'border:1px solid rgba(128,128,128,.25);border-radius:4px;padding:5px;margin-top:5px');
@@ -209,9 +231,13 @@ export default class Xray extends BaseTableWidget {
             if (!row.balance) badges.append(this.badge('Default', 'info'));
             if (n.member) badges.append(this.badge('Member', 'info'));
             if (n.fallback) badges.append(this.badge('Fallback', 'warning'));
-            if ((delta?.up ?? 0n) > 0n || (delta?.down ?? 0n) > 0n) badges.append(this.badge('Bytes changed', 'success'));
+            const membership = selection?.states?.[n.id];
+            const statusBadges = {preferred: ['Preferred', 'success'], standby: ['Eligible / standby', 'neutral'],
+                excluded: ['Not eligible', 'warning'], untested: ['Awaiting probes', 'neutral'], fallback: ['Estimated fallback', 'warning']};
+            if (Object.hasOwn(statusBadges, membership)) badges.append(this.badge(...statusBadges[membership]));
+            if ((delta?.up ?? 0n) > 0n || (delta?.down ?? 0n) > 0n) badges.append(this.badge('Bytes changed', 'info'));
             const probe = this.probe(n, time);
-            badges.append(this.badge(probe.status, probe.tone));
+            badges.append(this.badge(probe.status, probe.tone).attr('title', probe.title ?? 'No valid probe samples'));
             card.append(badges, this.element('div', probe.detail, 'font-size:11px;opacity:.85;margin:3px 0'));
             card.append(this.rates('Outbound traffic', delta));
             const total = this.element('div', 'Total ↑ ' + this.total(n.up) + ' · ↓ ' + this.total(n.down),
@@ -225,6 +251,7 @@ export default class Xray extends BaseTableWidget {
     }
 
     render(data, next) {
+        const scroll = this.panel.scrollTop();
         const valid = data.instances.filter(row => row && typeof row.id === 'string' &&
             typeof row.name === 'string' && Array.isArray(row.nodes) &&
             row.nodes.every(n => n && typeof n.name === 'string'));
@@ -239,6 +266,7 @@ export default class Xray extends BaseTableWidget {
         if (!this.views.size) this.panel.empty();
         for (const row of valid) this.renderInstance(row, data.time, next);
         if (!valid.length) this.panel.text(data.instances.length ? 'Instance data unavailable' : 'No Xray instances configured');
+        this.panel.scrollTop(scroll);
     }
 
     onWidgetClose() {
