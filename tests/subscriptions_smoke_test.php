@@ -10,22 +10,22 @@ namespace {
 
     $id = '00000000-0000-4000-8000-000000000001';
     $links = implode("\n", [
-        "vless://{$id}@us.example:443?type=tcp&security=tls&sni=us.example#Example-Node-6",
-        "vless://{$id}@cz.example:443?type=grpc&security=reality&sni=cz.example&pbk=abc#Example-Node-4",
+        "vless://{$id}@us.example:443?type=tcp&security=tls&sni=us.example#Example-Node-2",
+        "vless://{$id}@cz.example:443?type=grpc&security=reality&sni=cz.example&pbk=abc#Example-Node-3",
     ]);
     $parse = [\OPNsense\Xray\Api\ImportController::class, 'parseVless'];
     $nodes = xray_subscription_parse(base64_encode($links), $parse);
     if (count($nodes) !== 2 ||
-        $nodes[0]['tag'] !== 'Example-Node-6' ||
-        $nodes[1]['tag'] !== 'Example-Node-4') {
+        $nodes[0]['tag'] !== 'Example-Node-2' ||
+        $nodes[1]['tag'] !== 'Example-Node-3') {
         throw new \RuntimeException('Subscription name extraction failed');
     }
     $config = xray_build_config([
         'outbound_config' => json_encode($nodes),
-        'selected_outbound' => 'Example-Node-4',
+        'selected_outbound' => 'Example-Node-3',
     ]);
     if (count($config['outbounds']) !== 2 ||
-        $config['outbounds'][0]['tag'] !== 'Example-Node-4' ||
+        $config['outbounds'][0]['tag'] !== 'Example-Node-3' ||
         $config['outbounds'][1]['tag'] !== 'direct' ||
         (isset($config['routing']['balancers']) || isset($config['burstObservatory']))) {
         throw new \RuntimeException('Manual mode emitted unselected subscription nodes');
@@ -35,7 +35,7 @@ namespace {
         isset($summaries[0]['settings']) || isset($summaries[0]['id'])) {
         throw new \RuntimeException('Node list leaks private config');
     }
-    if (!xray_subscription_has_selected_node($nodes, 'Example-Node-6') ||
+    if (!xray_subscription_has_selected_node($nodes, 'Example-Node-2') ||
         xray_subscription_has_selected_node($nodes, 'Missing-node')) {
         throw new \RuntimeException('Selected-node protection failed');
     }
@@ -47,7 +47,7 @@ namespace {
     }
     // Two observed nodes, one reserved fallback, and private bypass first.
     $poolNodes = array_merge($nodes, [[
-        'tag' => 'Example-Node-3', 'protocol' => 'vless',
+        'tag' => 'Example-Node-4', 'protocol' => 'vless',
         'settings' => ['address' => 'by.example', 'port' => 443],
     ], [
         'tag' => 'Unused', 'protocol' => 'vless',
@@ -56,18 +56,18 @@ namespace {
     $balanced = xray_build_config([
         'outbound_config' => json_encode($poolNodes),
         'route_mode' => 'leastLoad',
-        'balancer_nodes' => json_encode(['Example-Node-6', 'Example-Node-4']),
-        'balancer_fallback' => 'Example-Node-3',
+        'balancer_nodes' => json_encode(['Example-Node-2', 'Example-Node-3']),
+        'balancer_fallback' => 'Example-Node-4',
         'balancer_expected' => 2,
         'balancer_tolerance' => '0.2',
     ]);
     $rules = $balanced['routing']['rules'];
     if (($rules[0]['outboundTag'] ?? '') !== 'direct'
         || ($rules[1]['balancerTag'] ?? '') !== 'proxy-balance'
-        || ($balanced['routing']['balancers'][0]['fallbackTag'] ?? '') !== 'Example-Node-3'
+        || ($balanced['routing']['balancers'][0]['fallbackTag'] ?? '') !== 'Example-Node-4'
         || ($balanced['routing']['balancers'][0]['strategy']['type'] ?? '') !== 'leastLoad'
         || ($balanced['burstObservatory']['pingConfig']['sampling'] ?? 0) !== 10
-        || ($balanced['outbounds'][0]['tag'] ?? '') !== 'Example-Node-3'
+        || ($balanced['outbounds'][0]['tag'] ?? '') !== 'Example-Node-4'
         || count($balanced['outbounds']) !== 4
         || in_array('Unused', array_column($balanced['outbounds'], 'tag'), true)) {
         throw new \RuntimeException('LeastLoad config contains an unused source node');
@@ -76,7 +76,7 @@ namespace {
         xray_build_config([
             'outbound_config' => json_encode($poolNodes),
             'route_mode' => 'leastLoad',
-            'balancer_nodes' => json_encode(['Example-Node-6', 'Example-Node-4']),
+            'balancer_nodes' => json_encode(['Example-Node-2', 'Example-Node-3']),
             'balancer_fallback' => 'missing',
         ]);
         throw new \RuntimeException('Missing fallback was accepted');
@@ -176,7 +176,7 @@ namespace {
     // The private direct rule is protected, then custom rules, then LeastLoad.
     $manualRouting = xray_build_config([
         'outbound_config' => json_encode($nodes),
-        'selected_outbound' => 'Example-Node-4',
+        'selected_outbound' => 'Example-Node-3',
         'sniffing_enabled' => '1',
         'sniffing_route_only' => '1',
         'routing_domain_strategy' => 'AsIs',
@@ -193,16 +193,16 @@ namespace {
         ($manualRules[1]['protocol'] ?? []) !== ['bittorrent'] ||
         ($manualRules[1]['outboundTag'] ?? '') !== 'direct' ||
         ($manualRules[2]['outboundTag'] ?? '') !== 'block' ||
-        ($manualRules[3]['outboundTag'] ?? '') !== 'Example-Node-4' ||
+        ($manualRules[3]['outboundTag'] ?? '') !== 'Example-Node-3' ||
         ($manualRouting['inbounds'][0]['sniffing']['routeOnly'] ?? false) !== true ||
-        array_column($manualRouting['outbounds'], 'tag') !== ['Example-Node-4','direct','block']) {
+        array_column($manualRouting['outbounds'], 'tag') !== ['Example-Node-3','direct','block']) {
         throw new \RuntimeException('Manual custom routing or sniffing failed');
     }
     $balancedRouting = xray_build_config([
         'outbound_config' => json_encode($poolNodes),
         'route_mode' => 'leastLoad',
-        'balancer_nodes' => json_encode(['Example-Node-6', 'Example-Node-4']),
-        'balancer_fallback' => 'Example-Node-3',
+        'balancer_nodes' => json_encode(['Example-Node-2', 'Example-Node-3']),
+        'balancer_fallback' => 'Example-Node-4',
         'sniffing_enabled' => '1',
         'routing_rules' => json_encode([
             ['kind'=>'protocol', 'match'=>'bittorrent', 'target'=>'direct'],

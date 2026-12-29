@@ -78,7 +78,7 @@ Firewall Rules (selective routing)
 
 After installation, open **VPN → Xray → General**, enable the global **Enable Xray** switch and click **Save / Apply**. Add your subscription and instance; the global switch and individual instance must both be enabled to run.
 
-**Important for existing script-installed systems such as example-host:** do not install the native package over `install.sh` files. Plan a separate clean installation with configuration backup, controlled tunnel shutdown and manual reconfiguration. **No automatic script-to-package migration is implemented or supported.**
+**Important for existing script-installed systems:** do not install the native package over `install.sh` files. Plan a separate clean installation with configuration backup, controlled tunnel shutdown and manual reconfiguration. **No automatic script-to-package migration is implemented or supported.**
 
 Further details: [Native package architecture and constraints](docs/native-core-package.md).
 
@@ -125,9 +125,9 @@ configctl xray version
 
 **Do not use `install.sh` for routine live upgrades.** It also performs first-install imports, legacy migrations, binary checks and legacy PID cleanup. For an already configured 3.x instance, use the separate `upgrade.sh` from the intended **release tag/main commit**, not a moving development branch.
 
-**Required pre-upgrade precaution:** Perform a controlled OPNsense reboot **before running `upgrade.sh`**, preferably with virtualization platform console access and a backup. Wait for boot completion and confirm the selected VPN instance and TUN are healthy (`configctl xray statusall`, `ifconfig proxytun2socks0`) before proceeding. **Do not run the updater while TUN is blocked/stuck after Apply on an older plugin version.** Upgrading from that state has not been tested; a reboot is a precaution, not proof that every possible stuck-TUN condition will recover. Arrange alternate network management access before reboot because it interrupts VPN connectivity. If normal service does not recover after reboot, investigate rather than upgrading blindly.
+**Required pre-upgrade precaution:** Perform a controlled OPNsense reboot **before running `upgrade.sh`**, preferably with independent console access and a backup. Wait for boot completion and confirm the selected VPN instance and TUN are healthy (`configctl xray statusall`, `ifconfig proxytun2socks0`) before proceeding. **Do not run the updater while TUN is blocked/stuck after Apply on an older plugin version.** Upgrading from that state has not been tested; a reboot is a precaution, not proof that every possible stuck-TUN condition will recover. Arrange alternate network management access before reboot because it interrupts VPN connectivity. If normal service does not recover after reboot, investigate rather than upgrading blindly.
 
-Before updating, make an OPNsense/virtualization platform backup and retain an independent console or alternate management route. The updater backs up `/conf/config.xml` and existing plugin files under `/root/os-xray-upgrade-YYYYMMDD-HHMMSS/`. It replaces only plugin-owned files, leaves VPN binaries and current Xray/tun2socks processes running, reloads configd, and regenerates the watchdog cron registration. It does **not** run Apply. Updates from 1.x/2.x require a separate migration plan.
+Before updating, make an OPNsense configuration and VM backup and retain an independent console or alternate management route. The updater backs up `/conf/config.xml` and existing plugin files under `/root/os-xray-upgrade-YYYYMMDD-HHMMSS/`. It replaces only plugin-owned files, leaves VPN binaries and current Xray/tun2socks processes running, reloads configd, and regenerates the watchdog cron registration. It does **not** run Apply. Updates from 1.x/2.x require a separate migration plan.
 
 ```sh
 cd /root
@@ -797,7 +797,7 @@ tail -f /var/log/xray-core.log        # live log monitoring
 
 ### Recovery and Reinstallation
 
-For a routine 3.x update, use `sh upgrade.sh` (see above). **Do not uninstall, delete runtime flags, or purge generated configurations** as an upgrade shortcut. For major migrations or recovery, take a virtualization platform snapshot and full `/conf/config.xml` backup, then use an independent console to plan the migration.
+For a routine 3.x update, use `sh upgrade.sh` (see above). **Do not uninstall, delete runtime flags, or purge generated configurations** as an upgrade shortcut. For major migrations or recovery, take a VM snapshot and full `/conf/config.xml` backup, then use an independent console to plan the migration.
 
 
 ---

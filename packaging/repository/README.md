@@ -2,7 +2,7 @@
 
 Two signed channels are hosted on GitHub Pages under `Lfyz-git/os-xray`:
 **stable**, intended for native releases, and **test**, retained for
-OPNsense test environment verification. Both currently contain the same two packages:
+evaluation. Both currently contain the same two packages:
 
 - `os-xray-3.4.0.pkg` — native OPNsense plugin with Dashboard and logging.
 - `xray-tun2socks-2.7.0.pkg` — separate, checksum-verified dependency.
@@ -31,7 +31,7 @@ support commitment is required.
    Settings → Secrets and variables → Actions → New repository secret,
    with the exact name `OS_XRAY_REPO_KEY_B64`.
    The fingerprint output is your independent reference for verifying
-   the downloaded public key on the Lab firewall.
+   the downloaded public key on the test firewall.
 
 2. In the same GitHub repository, open Settings → Pages and set the
    deployment source to **GitHub Actions**. This requires a one-time
@@ -48,7 +48,7 @@ support commitment is required.
 The resulting public URLs are:
 
 - Stable: `https://lfyz-git.github.io/os-xray/FreeBSD:15:amd64/26.7/stable/repo`
-- Lab/test: `https://lfyz-git.github.io/os-xray/FreeBSD:15:amd64/26.7/test/repo`
+- Test: `https://lfyz-git.github.io/os-xray/FreeBSD:15:amd64/26.7/test/repo`
 
 The bootstrap configs are [os-xray.conf](https://lfyz-git.github.io/os-xray/os-xray.conf)
 for stable and [os-xray-test.conf](https://lfyz-git.github.io/os-xray/os-xray-test.conf)
@@ -70,7 +70,7 @@ package caches. Download timeouts keep a broken mirror from hanging for long.
 
 This verifies the **FreeBSD build-time** dependency metadata, not the
 availability of OPNsense's own firmware repository. The official OPNsense
-dependency resolution must also be checked when installing on OPNsense test environment.
+dependency resolution must also be checked when installing on OPNsense.
 The intentionally pinned, checksum-verified `tun2socks` 2.7.0 source is
 separate from the no-stale-cache rule.
 
@@ -78,7 +78,7 @@ separate from the no-stale-cache rule.
 
 This is **not** a migration from the old `install.sh` installation.
 First ensure the target has no manually installed copies of os-xray binaries,
-MVC files or service hooks. On example-host, this requires a separate planned
+MVC files or service hooks. For existing script installations, this requires a separate planned
 legacy-removal maintenance window; no automatic migration is provided.
 
 Download the **public** key and compare its checksum with your own
@@ -105,16 +105,15 @@ exactly the two packages from `os-xray`. Stop if anything differs.
 
 Then inspect System → Firmware → Plugins, enable **Show community plugins**,
 find `os-xray` and install using the normal GUI. Observe dependency
-resolution and installation logs. On example-host, carry out the independent
+resolution and installation logs. For script-installed systems, carry out the independent
 script-removal and reconfiguration plan **before** following these steps.
 
 ## Release boundaries
 
 - Ordinary feature-branch pushes run a disposable-key catalogue smoke test only. Real signing and deployment require manual dispatch on `main` with `publish` enabled.
 - After review, approved validation and a successful manual publication of both signed catalogues from the intended main SHA, tag that SHA `v3.4.0`. The tag workflow creates a native GitHub Release linking this signed repository; it does **not** publish an obsolete `install.sh` archive.
-- v3.4.0 acceptance is documented in its release notes; the maintainer explicitly accepted the outstanding live Lab scenarios without an additional run.
 - No migrator, legacy upgrade code, or backwards-compatibility tests.
-- The stable channel is separate from Lab's test channel. Do not enable both
+- The stable channel is separate from the test channel. Do not enable both
   configurations simultaneously. Both are generated from the same verified
   package build and are signed with the existing public key.
 - A subsequent package-only revision can verify Firmware GUI updates.

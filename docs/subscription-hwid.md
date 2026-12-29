@@ -31,4 +31,4 @@ If there is no matching rule, PasarGuard may return HTTP **406 Client not suppor
 - HTTP errors never include the full token-bearing subscription URL, response body or cURL diagnostic string.
 - Download requires the OPNsense-provided **PHP cURL extension**; no additional package is needed on a standard OPNsense 26.7 installation.
 - HTTPS certificate and hostname checks are enforced, redirects and proxies are disabled, all DNS answers must be public, and cURL connects to a validated **pinned IP** to prevent DNS rebinding. Maximum body size is 1 MiB, with a 12-second total timeout.
-- This is a new plugin feature; upgrading **example-host** is a separate operation requiring backup and explicit rollout planning.
+- Back up configuration before upgrading an existing deployment.

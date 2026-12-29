@@ -54,7 +54,7 @@
                         <label for="xraySourceLinks">VLESS links (one per line, or base64 subscription content)</label>
                         <textarea class="form-control" id="xraySourceLinks" rows="16" spellcheck="false"
                                   style="width:100%;min-height:360px;resize:vertical;font-family:monospace;"
-                                  placeholder="vless://...#Example-Node-6"></textarea>
+                                  placeholder="vless://...#Example-Node-2"></textarea>
                     </div>
                     <button type="button" class="btn btn-primary" id="xraySourceSave">Save and refresh</button>
                     <button type="button" class="btn btn-default" id="xraySourceCancel">Cancel</button>

@@ -126,7 +126,7 @@ backup, Stop, launch, coordinator и CLI dispatch. Подменяются вне
 пользователем; Codex не подключался к VM и не повторял эти действия. Это отдельные
 лабораторные испытания, а не результаты запуска GitHub FreeBSD CI.
 
-Среда: OPNsense 26.7.8_2 amd64, FreeBSD в изолированной VM virtualization platform, Xray-core
+Среда: OPNsense 26.7.8_2 amd64, FreeBSD в изолированной виртуальной машине, Xray-core
 26.3.27, реальный tun2socks с NativeTun. Установленный os-xray 3.1.3 обновлён
 файлами PR1 через `upgrade.sh`. Отдельный Linux-клиент использовал OPNsense как
 маршрутизатор; реальный VLESS-трафик направлялся через TUN посредством policy

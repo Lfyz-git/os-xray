@@ -6,11 +6,7 @@
 - Add reset-safe TUN upload/download rates, separate from per-node outbound rates. Probe traffic may contribute to outbound counters; the widget does not claim to identify the actual selected connection or fallback activation.
 - Auto-assign local metrics ports for supported LeastLoad configurations; allow explicit override or disable. Preserve widget height and scroll state; remove internal IDs and misleading aggregate outbound activity.
 - Add private per-instance logs, bounded boot history, and watchdog-driven rotation with verified writers, safe reopen and recovery markers. Upgrade does not stop running tunnels; existing writers adopt new logs on a subsequent controlled restart.
-- Native package version 3.4.0 supersedes the internal 3.3.0_2 candidates. Publish signed repositories only by explicit main-branch dispatch; verify both signed catalogues independently before deployment.
-
-### Validation
-
-OPNsense test environment 26.7.11p3: iterative fixes through fix-009, package replacement without VPN restart, metrics and LeastLoad pool display; final fix-010 removed the misleading activity summary and passed automated tests without another Lab installation, as agreed. Log viewing was confirmed by the maintainer; complete live log migration/rotation and independent core upgrade, reboot and removal are not fully Lab-tested. See [release notes](RELEASE_NOTES_v3.4.0.md) for scope and limitations.
+- Distribution through signed native package repositories.
 
 ---
 
@@ -34,9 +30,9 @@ OPNsense test environment 26.7.11p3: iterative fixes through fix-009, package re
 - Reviewed English/Russian upgrade and troubleshooting instructions, including per-instance runtime file names.
 - Pre-upgrade instructions now require a controlled OPNsense reboot and verification of healthy VPN/TUN before running `upgrade.sh`; upgrading from a stuck-TUN state following Apply on an older plugin was not tested.
 
-**Validation:** real OPNsense 26.7.4_1 / FreeBSD 15.1: Apply, Stop/Start, A/C/D switching, common-TUN conflict, watchdog cron and conflict error message tested. Forced-crash recovery and VPN traffic health checks have not been tested. Use a virtualization platform/OPNsense backup before upgrade.
+**Upgrade precaution:** take a configuration backup and ensure independent console access.
 
-**test VM upgrade/rollback test (2026-10-16):** restored test VM backup to temporary virtualization platform test VM; verified 3.1.1 → 3.1.3, repeated 3.1.3 → 3.1.3, rollback 3.1.3 → 3.1.1 from upgrade backup, then return 3.1.1 → 3.1.3. Across these updater/rollback operations, active Xray/tun2socks PIDs and the SHA-256 of `/conf/config.xml` remained unchanged. Watchdog cron registered after upgrade. **First Apply after the original 3.1.1 → 3.1.3 upgrade did restart both VPN processes; subsequent unchanged Apply did not.** Reason for first restart not proven. Plan for VPN interruption on initial Apply; updater itself does not invoke Apply. Tests do not establish universal rollback safety for files introduced in future versions.
+**Upgrade precaution:** the first Apply after upgrading may interrupt VPN traffic. Subsequent unchanged Apply does not intentionally restart a healthy tunnel.
 
 ---
 

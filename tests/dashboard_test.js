@@ -153,9 +153,9 @@ async function rendering() {
     const lab = {time: 1798419707, instances: [{
         id: '3dd6659c-ceaa-47df-8db7-9cbf1af2f359', name: 'Example ins',
         enabled: true, core: true, tun: true, metrics: 'unavailable without Burst Observatory',
-        confirmed: false, source: null, configured: 'Example-Subscription default Example-Node-2', balance: null,
+        confirmed: false, source: null, configured: 'Example-Subscription default Example-Node-1', balance: null,
         tunnel: {generation: 't1', sample: 1798419707, up: '100', down: '100'},
-        nodes: [{id: 'node', name: 'Example-Node-2', member: false, fallback: false,
+        nodes: [{id: 'node', name: 'Example-Node-1', member: false, fallback: false,
             up: null, down: null, probes: null, failed: null, delay: null, probeTime: null, window: null}]
     }]};
     async function refresh(target, data) {
@@ -166,9 +166,9 @@ async function rendering() {
     await refresh(a, lab);
     const id = lab.instances[0].id;
     const view = a.instance.views.get(id);
-    assert.match(view.overview.content, /Example ins.*Xray running.*TUN running.*Settings unverified.*Example-Node-2.*TUN traffic.*—.*—/);
+    assert.match(view.overview.content, /Example ins.*Xray running.*TUN running.*Settings unverified.*Example-Node-1.*TUN traffic.*—.*—/);
     assert.match(view.overview.content, /unavailable without Burst Observatory/);
-    assert.match(view.body.content, /Configured \(not verified as applied\).*Example-Subscription default Example-Node-2/);
+    assert.match(view.body.content, /Configured \(not verified as applied\).*Example-Subscription default Example-Node-1/);
     assert.equal(view.details.prop('open'), false);
     view.details.prop('open', true);
     lab.time += 10;
