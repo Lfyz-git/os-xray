@@ -37,10 +37,10 @@ jobs:
           run: |
             set -eu
             python3 tests/log_rotation_test.py
-            XRAY_DASHBOARD_RC=1 sh packaging/native/build.sh
+            sh packaging/native/build.sh
       - name: Save native package artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: os-xray-test-only-${{ github.sha }}
+          name: os-xray-build-only-${{ github.sha }}
           path: dist/*.pkg
           if-no-files-found: error

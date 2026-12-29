@@ -22,7 +22,7 @@ jobs:
           # Stable and test signed catalogues must be independently verified.
           grep -Fq 'pkg repo "$STABLE_REPO" "rsa:$KEY"' packaging/repository/build-signed-site.sh
           grep -Fq 'update -f -r os-xray' packaging/repository/build-signed-site.sh
-          grep -Fq "stable/repo/os-xray-3.3.0_1.pkg" .github/workflows/publish-native-test-repo.yml
+          grep -Fq "stable/repo/os-xray-3.4.0.pkg" .github/workflows/publish-native-test-repo.yml
           find plugin -type f -name '*.php' -print0 | xargs -0 -n1 php -l
           python3 - <<'PY'
           import pathlib
@@ -73,6 +73,23 @@ jobs:
           )
           assert all(item in workflow for item in required), "Publication must use fresh official dependencies and rebuild"
           assert 'actions/download-artifact@' not in workflow, "Never publish old CI artifacts"
+          gate = "github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'"
+          assert workflow.count("if: " + gate) == 4, "Key check, artifact, upload and deployment must be manual main publication only"
+          assert "PUBLISH: ${{ " + gate + " }}" in workflow
+          assert 'default: false' in workflow
+          assert 'if [ "${PUBLISH:-false}" != "true" ]; then' in workflow
+          makefile = Path('packaging/native/Makefile').read_text()
+          build = Path('packaging/native/build.sh').read_text()
+          sign = Path('packaging/repository/build-signed-site.sh').read_text()
+          assert 'PLUGIN_VERSION=        3.4.0' in makefile
+          assert 'PLUGIN_REVISION=       0' in makefile
+          assert 'VERSION=3.4.0' in build
+          assert 'os-xray-3.4.0.pkg' in sign
+          assert 'os-xray-3.4.0.pkg' in workflow
+          assert Path('RELEASE_NOTES_v3.4.0.md').is_file()
+          release = Path('.github/workflows/build-release.yml').read_text()
+          assert "steps.version.outputs.native == 'true'" in release
+          assert release.count("steps.version.outputs.native == 'false'") == 2
           PY
       - name: Existing lifecycle safety regressions
         run: |
