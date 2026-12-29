@@ -76,6 +76,56 @@ check(dashboard_claim($first) && !dashboard_claim($second));
 fclose($first);
 check(dashboard_claim($second));
 fclose($second);
+// The link row is the aggregate, not a sum of per-IP rows. Output is upload.
+$netstat = [
+    'Name Mtu Network Address Ipkts Ierrs Idrop Ibytes Opkts Oerrs Obytes Coll',
+    'proxytun2socks0 1500 <Link#7> proxytun2socks0 11 0 0 12345 12 0 67890 0',
+    'proxytun2socks0 - 10.255.0.0/30 10.255.0.1 11 - - 12345 12 - 67890 -',
+    'vtnet0 1500 <Link#1> bc:24:11:03:e5:4b 11126 0 0 3101679 11328 0 1085279 0',
+    'enc0* 1536 <Link#4> enc0 0 0 0 0 0 0 0 0',
+];
+$counters = dashboard_tun_counters($netstat);
+check($counters['proxytun2socks0'] === ['link'=>'<Link#7>', 'up'=>'67890', 'down'=>'12345']);
+check(!isset($counters['enc0*']));
+check(!isset(dashboard_tun_counters(array_merge($netstat, [$netstat[1]]))['proxytun2socks0']));
+check(dashboard_tun_counters(['invalid header']) === []);
+$owners = dashboard_tun_owners([
+    'vtnet0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> mtu 1500',
+    'proxytun2socks0: flags=1008043<UP,BROADCAST,RUNNING,MULTICAST,LOWER_UP> metric 0 mtu 1500',
+    '        Opened by PID 59544',
+    'tun2: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1500',
+    '        Opened by PID 987',
+]);
+check($owners === ['proxytun2socks0'=>59544, 'tun2'=>987]);
+$tun = ['59544', 'Mon Dec 28 03:47:02 2026', 123, 123];
+$tunnel = dashboard_tunnel($counters, $owners, 'proxytun2socks0', $tun, 100);
+check($tunnel['up'] === '67890' && $tunnel['down'] === '12345' && $tunnel['sample'] === 100);
+check(dashboard_tunnel($counters, $owners, 'proxytun2socks0', ['59543'], 100) === null);
+check(dashboard_tunnel($counters, $owners, 'vtnet0', $tun, 100) === null);
+$counters['proxytun2socks0']['link'] = '<Link#8>';
+check(dashboard_tunnel($counters, $owners, 'proxytun2socks0', $tun, 100)['generation'] !== $tunnel['generation']);
+
+$instances = [
+    'a'=>['route_mode'=>'leastLoad','socks5_port'=>10808,'metrics_port'=>'auto'],
+    'b'=>['route_mode'=>'leastLoad','socks5_port'=>10809,'metrics_port'=>''],
+    'c'=>['route_mode'=>'manual','socks5_port'=>10810,'metrics_port'=>'auto'],
+    'd'=>['route_mode'=>'leastLoad','socks5_port'=>10811,'metrics_port'=>'off'],
+    'e'=>['route_mode'=>'leastLoad','socks5_port'=>10812,'metrics_port'=>'18200'],
+];
+$resolved = xray_resolve_metrics_ports($instances);
+check(array_column($resolved, 'metrics_port') === ['18190','18191','','','18200']);
+$instances['e']['metrics_port'] = '18190';
+$resolved = xray_resolve_metrics_ports($instances);
+check($resolved['a']['metrics_port'] === '18191' && $resolved['b']['metrics_port'] === '18192');
+$instances['c']['socks5_port'] = 18191;
+$resolved = xray_resolve_metrics_ports($instances);
+check($resolved['a']['metrics_port'] === '18192' && $resolved['b']['metrics_port'] === '18193');
+check(xray_resolve_metrics_ports(array_reverse($instances, true))['a']['metrics_port'] === '18192');
+$instances['a']['socks5_listen'] = '0.0.0.0';
+check(xray_resolve_metrics_ports($instances)['a']['metrics_port'] === '');
+$instances['a']['metrics_port'] = '18222';
+check(xray_resolve_metrics_ports($instances)['a']['metrics_port'] === '18222');
+
 echo "Dashboard projection and collector checks passed\n";
 
 $root = __DIR__ . '/../plugin/';

@@ -159,7 +159,7 @@ function xray_get_all_instances(): array
         $c['inst_uuid'] = $inst_uuid;
         $result[$inst_uuid] = $c;
     }
-    return $result;
+    return xray_resolve_metrics_ports($result);
 }
 
 /**

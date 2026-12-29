@@ -413,6 +413,51 @@ function xray_build_t2s_config(array $c): string
           . "loglevel: info\n";
 }
 
+// Resolve automatic metrics ports once across the configured instances. Keep
+// explicit values, reserve all SOCKS ports, and allocate a predictable port
+// from 18190..28189 per instance. The existing preflight verifies OS listeners.
+function xray_resolve_metrics_ports(array $instances): array
+{
+    $used = $automatic = [];
+    foreach ($instances as $id => &$c) {
+        $socks = (int)($c['socks5_port'] ?? 10808);
+        if ($socks > 0 && $socks <= 65535) $used[$socks] = true;
+        if (($c['route_mode'] ?? '') !== 'leastLoad') {
+            $c['metrics_port'] = '';
+            continue;
+        }
+        $port = (string)($c['metrics_port'] ?? '');
+        if ($port === 'off') {
+            $c['metrics_port'] = '';
+        } elseif ($port === '' || $port === 'auto') {
+            // An unauthenticated debug endpoint could be reached via a
+            // network-exposed SOCKS listener. Require explicit opt-in there.
+            if (($c['socks5_listen'] ?? '127.0.0.1') !== '127.0.0.1') {
+                $c['metrics_port'] = '';
+            } else {
+                $automatic[$id] = $socks;
+            }
+        } elseif (ctype_digit($port) && (int)$port >= 1024 && (int)$port <= 65535) {
+            $used[(int)$port] = true;
+        }
+    }
+    unset($c);
+    ksort($automatic, SORT_STRING);
+    foreach ($automatic as $id => $socks) {
+        $offset = $socks >= 10808 && $socks < 20808 ? $socks - 10808 :
+            (int)hexdec(substr(hash('sha256', (string)$id), 0, 4)) % 10000;
+        $instances[$id]['metrics_port'] = 'auto'; // invalid, fail preflight if exhausted
+        for ($i = 0; $i < 10000; $i++) {
+            $port = 18190 + ($offset + $i) % 10000;
+            if (isset($used[$port])) continue;
+            $instances[$id]['metrics_port'] = (string)$port;
+            $used[$port] = true;
+            break;
+        }
+    }
+    return $instances;
+}
+
 function xray_metrics_port(string $address): int
 {
     if (!preg_match('/^127\.0\.0\.1:([1-9][0-9]{3,4})$/D', $address, $m)

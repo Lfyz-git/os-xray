@@ -79,7 +79,10 @@ Builds require explicit RC opt-in. Promotion requires independent review,
 Lab acceptance and a separate approved version and signing change. Never
 rebuild 3.3.0_1 from this branch.
 
-Direct counters are unavailable. Xray v26.3.27 metrics repeatedly request a
+Direct Xray outbound counters are unavailable. Interface-wide TUN throughput
+is collected independently from FreeBSD link counters (output = upload,
+input = download), with verified tun2socks ownership and reset-safe rates.
+Xray v26.3.27 metrics repeatedly request a
 missing Observatory, accumulating [pending resolutions](https://github.com/XTLS/Xray-core/blob/v26.3.27/core/xray.go).
 Only LeastLoad enables metrics. Reapply older direct candidates to remove
 existing listeners. The collector skips them even before Apply.
@@ -90,14 +93,19 @@ immutable reviewed SHA, plugins checkout SHA, package SHA-256 and exact dependen
 versions with the Lab result. Use an isolated disposable FreeBSD 15.1 amd64
 builder and an isolated OPNsense 26.7 Lab snapshot. Never feed this artifact to
 the signed catalogues. No legacy installer or model data migration is needed.
-The optional integer field is absent on old instances. Blank keeps the generated
-config and applied hash unchanged. The model version stays unchanged.
+The optional port field defaults to auto. Blank legacy values resolve to auto
+on the next explicit Apply or fresh initialization; existing running configs are
+not reconfigured by dashboard polling or the watchdog. Use off to disable.
+The model version stays unchanged.
 
 Add **Xray connections** under Dashboard with the Xray view privilege or existing
-service privilege. To opt in, set an unused Dashboard metrics port (1024–65535)
-per instance and Apply. This exposes **unauthenticated debug/vars and pprof to
-local clients**, including any proxy capable of reaching loopback. Leave blank
-on untrusted systems. The widget never enables control RPCs. The collector reads
+service privilege. For LeastLoad the default auto setting assigns a separate
+port from 18190–28189, avoiding configured SOCKS and explicit metrics ports.
+Auto enables metrics only when SOCKS listens on 127.0.0.1; a network-exposed
+SOCKS listener requires an explicitly configured metrics port.
+Apply validates OS listener ownership; override the port if a local service
+conflicts. This exposes **unauthenticated debug/vars and pprof to local clients**,
+including any proxy capable of reaching loopback. Use off on untrusted systems. The widget never enables control RPCs. The collector reads
 only the applied 127.0.0.1 listener, checks process and socket snapshots before
 and after polling, and discards mismatches. OS snapshots cannot exclude a
 transient change and restoration between samples. No credentials, full configs,
