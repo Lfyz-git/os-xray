@@ -90,6 +90,7 @@ assert 'Gateway IP:            $MEMO_TUN_IP' not in installer
 assert "<version>3.1.2</version>" in model
 apply = (root / "plugin/scripts/Xray/xray-apply.php").read_text()
 assert "xray_check_resources(" in apply
+assert "sockstat -46 -l -w -P tcp" in apply
 assert "T2S_BIN, '--config " in apply
 assert "xray_setup_network($c, $network)" in apply
 assert "--reload-only" in svc and "--reload-only" in boot_hook
@@ -106,9 +107,9 @@ build = (root / 'packaging/native/build.sh').read_text()
 # The approved native release replaces the RC-only gate; signing/deployment
 # remains guarded separately in the publication workflow.
 assert 'XRAY_DASHBOARD_RC' not in build
-assert '3.3.0_1' not in build and 'VERSION=3.4.0_1' in build
+assert '3.3.0_1' not in build and 'VERSION=3.4.0_2' in build
 makefile = (root / 'packaging/native/Makefile').read_text()
 assert re.search(r'^PLUGIN_VERSION=\s+3\.4\.0$', makefile, re.M)
-assert re.search(r'^PLUGIN_REVISION=\s+1$', makefile, re.M)
+assert re.search(r'^PLUGIN_REVISION=\s+2$', makefile, re.M)
 assert build.index('uname -s') < build.index('make -C "$PORT" package')
 print("static compatibility checks: OK")

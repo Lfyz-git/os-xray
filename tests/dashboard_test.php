@@ -72,6 +72,20 @@ check(in_array('West / A', array_column($projection['nodes'], 'name'), true));
 check(!str_contains(json_encode(dashboard_projection($both, [$a=>'Changed'], $applied, false)), 'SECRET'));
 check(xray_parse_listeners(['root xray 4 5 tcp4 127.0.0.1:18190 *:*',
     'root other 6 7 tcp6 *:18191 *:*']) === [18190 => $listeners, 18191 => [['6','*']]]);
+$wideAddress = '[2001:db8:abcd:1234:5678:9abc:def0:1234]';
+$wideListeners = xray_parse_listeners([
+    'root websvc 123 7 tcp6 ' . $wideAddress . ':443 *:*',
+    'root websvc 123 8 tcp6 ' . $wideAddress . ':18190 *:*',
+]);
+check($wideListeners[443] === [['123', $wideAddress]]);
+check(!xray_listener_allowed($wideListeners[18190], ['123']));
+try {
+    xray_parse_listeners(['root websvc 123 7 tcp6 [2001:db8:abcd:1234: *:*']);
+    check(false);
+} catch (RuntimeException $ex) {
+    check($ex->getMessage() === 'Unrecognized TCP listener');
+}
+
 // Read-only preferred-pool estimate for os-xray's unweighted LeastLoad.
 // The core's report omits false, zero deviation and zero failure count.
 $selectionConfig = xray_build_config($c + ['metrics_port'=>'18190', 'route_mode'=>'leastLoad',

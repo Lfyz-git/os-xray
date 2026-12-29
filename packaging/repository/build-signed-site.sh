@@ -25,11 +25,11 @@ openssl pkey -in "$KEY" -noout >/dev/null 2>&1 || {
 REPO="$SITE/FreeBSD:15:amd64/26.7/test/repo"
 STABLE_REPO="$SITE/FreeBSD:15:amd64/26.7/stable/repo"
 mkdir -p "$REPO" "$STABLE_REPO" "$SITE/Keys"
-[ -f "$PKG_DIR/os-xray-3.4.0_1.pkg" ] || { echo "Missing os-xray-3.4.0_1.pkg" >&2; exit 1; }
+[ -f "$PKG_DIR/os-xray-3.4.0_2.pkg" ] || { echo "Missing os-xray-3.4.0_2.pkg" >&2; exit 1; }
 [ -f "$PKG_DIR/xray-tun2socks-2.7.0.pkg" ] || { echo "Missing xray-tun2socks-2.7.0.pkg" >&2; exit 1; }
 # Both channels receive exactly the same freshly built artifacts.
 for dir in "$REPO" "$STABLE_REPO"; do
-    cp "$PKG_DIR/os-xray-3.4.0_1.pkg" "$dir/"
+    cp "$PKG_DIR/os-xray-3.4.0_2.pkg" "$dir/"
     cp "$PKG_DIR/xray-tun2socks-2.7.0.pkg" "$dir/"
 done
 openssl pkey -in "$KEY" -pubout -out "$SITE/Keys/repo.pub" 2>/dev/null
@@ -49,7 +49,7 @@ os-xray-test: {
 }
 EOF
 pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" update -f -r os-xray-test
-[ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray-test '%n-%v' os-xray)" = 'os-xray-3.4.0_1' ]
+[ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray-test '%n-%v' os-xray)" = 'os-xray-3.4.0_2' ]
 [ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray-test '%n-%v' xray-tun2socks)" = 'xray-tun2socks-2.7.0' ]
 
 # Independently verify the stable signed catalogue, not just copied .pkg files.
@@ -62,7 +62,7 @@ os-xray: {
 }
 EOF
 pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" update -f -r os-xray
-[ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray '%n-%v' os-xray)" = 'os-xray-3.4.0_1' ]
+[ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray '%n-%v' os-xray)" = 'os-xray-3.4.0_2' ]
 [ "$(pkg -o REPOS_DIR="$SECURE_DIR/repos" -o PKG_DBDIR="$SECURE_DIR/pkgdb" rquery -U -r os-xray '%n-%v' xray-tun2socks)" = 'xray-tun2socks-2.7.0' ]
 
 # HTTPS-only bootstrap configuration. Keep the official OPNsense repository enabled.
@@ -96,7 +96,7 @@ EOF
 touch "$SITE/.nojekyll"
 (cd "$REPO" && sha256 *.pkg > SHA256SUMS)
 (cd "$STABLE_REPO" && sha256 *.pkg > SHA256SUMS)
-cmp "$REPO/os-xray-3.4.0_1.pkg" "$STABLE_REPO/os-xray-3.4.0_1.pkg"
+cmp "$REPO/os-xray-3.4.0_2.pkg" "$STABLE_REPO/os-xray-3.4.0_2.pkg"
 cmp "$REPO/xray-tun2socks-2.7.0.pkg" "$STABLE_REPO/xray-tun2socks-2.7.0.pkg"
 # Never publish private keys even if a future CI change accidentally stages one.
 if find "$SITE" -type f \( -name '*.key' -o -name '*.pem' \) | grep -q .; then
