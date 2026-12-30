@@ -157,7 +157,9 @@ for name in files:
     run(False)
     assert retry.exists() and snapshot() == saved
     retry.unlink()
-    rotate.write_text(mock('.log')+'\nxray_rotate_logs();\n')
+    # Capture the syslog call rather than sending synthetic warnings to the host.
+    rotate.write_text(mock('.log').replace('syslog(LOG_WARNING,', 'fwrite(STDERR,')+
+                      '\nxray_rotate_logs();\n')
     for expected in [1, 0]:
         result = subprocess.run([php,rotate], capture_output=True, timeout=8, check=True)
         assert result.stderr.count(b'rotation deferred') == expected, result.stderr
