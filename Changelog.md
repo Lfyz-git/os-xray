@@ -1,3 +1,11 @@
+## [3.4.0_3] — 2026-12-30
+
+- Fix automatic subscription validation with Xray-core versions requiring a `.json` candidate filename.
+- Preserve the previous working node list on refresh failure and report safe diagnostic reasons via the system log.
+- Send deferred log rotation warnings to the system log.
+
+---
+
 ## [3.4.0_2] — 2026-12-29
 
 - Fix TCP listener validation when IPv6 addresses exceed the default output width; restore automatic and manual metrics port configuration in affected environments.

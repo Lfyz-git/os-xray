@@ -157,8 +157,12 @@ function xray_rotate_logs(): void
             clearstatcache(true, $warning);
             if (!is_link($warning) && (!file_exists($warning) ||
                 (is_file($warning) && stat($warning)['nlink'] === 1 && filemtime($warning) < time() - 900))) {
-                if (@touch($warning)) error_log('Xray log rotation deferred for ' . basename($path) .
-                    ' [' . xray_rotation_stage($e) . ']. Check disk space and writer ownership. A controlled restart may be required.');
+                if (@touch($warning)) {
+                    openlog('os-xray', LOG_PID, LOG_DAEMON);
+                    syslog(LOG_WARNING, 'Xray log rotation deferred for ' . basename($path) .
+                        ' [' . xray_rotation_stage($e) . ']. Check disk space and writer ownership. A controlled restart may be required.');
+                    closelog();
+                }
             }
         }
     }

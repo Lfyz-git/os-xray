@@ -71,6 +71,45 @@ class Config {
     assert run('invalid').returncode==1
     assert run(ID[:-1]+'2').returncode==1
     assert run('%1').returncode==0
+    # Regression: auto-refresh validates changed subscriptions using the same
+    # protected .json filename contract as the Validate/Apply path.
+    refresh=(ROOT/'plugin/scripts/Xray/xray-subscription-refresh.php').read_text()
+    functions=('function xray_subscription_instance_uses_source'+
+               refresh.split('function xray_subscription_instance_uses_source',1)[1].split('$mutex = fopen(',1)[0])
+    functions=functions.replace("'/usr/local/bin/xray'",repr(str(core)))
+    auto=d/'refresh-candidate.php'
+    auto.write_text("<?php\nrequire "+repr(str(ROOT/'plugin/scripts/Xray/xray-config.php'))+
+                    ";\nrequire "+repr(str(ROOT/'plugin/scripts/Xray/xray-subscriptions.php'))+
+                    ";\n"+functions+"""
+$id = '00000000-0000-4000-8000-000000000001';
+$instance = (object)['subscription_uuid'=>$id, 'selected_outbound'=>$argv[1],
+                     'route_mode'=>'manual'];
+try {
+    xray_subscription_validate_candidate([$id=>json_encode([
+        ['protocol'=>'freedom','tag'=>$argv[1]]
+    ])], $instance);
+    echo "PASS: candidate validated\\n";
+} catch (Throwable $e) {
+    echo xray_subscription_failure_reason($e, 'validate'), PHP_EOL;
+    exit(1);
+}
+if (xray_subscription_failure_reason(new RuntimeException('Cannot download subscription (HTTP 403)'), 'import')
+    !== 'Cannot download subscription (HTTP 403)' ||
+    xray_subscription_failure_reason(new RuntimeException('https://example.test/secret?token=fixture'), 'import')
+    !== 'Subscription download or parsing failed' ||
+    xray_subscription_failure_reason(new RuntimeException('Balancer tag prefix matches an unselected node: fixture-secret'), 'validate')
+    !== 'Candidate configuration validation failed') exit(2);
+""")
+    for tag, expected in [('example',0),('reject',1)]:
+        result=subprocess.run(['php',str(auto),tag],capture_output=True,text=True,timeout=10)
+        assert result.returncode==expected,(result.stdout,result.stderr)
+        record=json.loads((d/'candidate-record.json').read_text())
+        assert record['config']['outbounds'][0]['tag']==tag
+        assert not Path(record['path']).exists() and not Path(record['dir']).exists()
+        if expected:
+            assert result.stdout.strip()=='Xray candidate validation failed'
+            assert 'fixture rejects' not in result.stdout+result.stderr
+    print('Auto-refresh: protected JSON candidate, failure cleanup and safe diagnostics: PASS')
     core.unlink()
     missing=run(); assert missing.returncode==1 and 'unavailable' in missing.stdout,missing.stdout
     print('CLI Validate: core rejection, malformed JSON, bad/unknown UUID, configd placeholder, missing core: PASS')

@@ -66,13 +66,16 @@ function xray_subscription_validate_candidate(array $sources, $instance): void
     if (!is_executable($bin)) {
         throw new RuntimeException('Xray binary is unavailable');
     }
-    $tmp = tempnam(sys_get_temp_dir(), 'xray-check-');
-    if ($tmp === false) {
-        throw new RuntimeException('Unable to create config validation file');
+    // Xray requires a .json filename even with -format=json. Keep the
+    // credential-bearing candidate in a private directory, as Apply does.
+    $dir = sys_get_temp_dir() . '/xray-check-' . bin2hex(random_bytes(16));
+    if (!@mkdir($dir, 0700)) {
+        throw new RuntimeException('Unable to create private validation directory');
     }
+    $tmp = $dir . '/config.json';
     try {
-        if (!chmod($tmp, 0600) ||
-            file_put_contents($tmp, json_encode($candidate, JSON_THROW_ON_ERROR)) === false) {
+        $json = json_encode($candidate, JSON_THROW_ON_ERROR);
+        if (@file_put_contents($tmp, $json) !== strlen($json) || !@chmod($tmp, 0600)) {
             throw new RuntimeException('Unable to write config validation file');
         }
         $output = [];
@@ -86,7 +89,73 @@ function xray_subscription_validate_candidate(array $sources, $instance): void
         }
     } finally {
         @unlink($tmp);
+        @rmdir($dir);
     }
+}
+
+/** Only fixed messages or strictly bounded numeric details may be exposed. */
+function xray_subscription_failure_reason(Throwable $error, string $stage): string
+{
+    $message = $error->getMessage();
+    $safe = [
+        'Subscription URL requires HTTPS, a valid hostname and PHP cURL',
+        'Invalid HTTPS subscription port',
+        'Subscription host could not be resolved',
+        'Subscription host resolves to an invalid or private address',
+        'Cannot initialize HTTPS subscription download',
+        'Cannot configure HTTPS subscription download',
+        'Cannot download subscription (connection timeout)',
+        'Cannot download subscription (DNS lookup failed)',
+        'Cannot download subscription (connection refused or unavailable)',
+        'Cannot download subscription (TLS certificate or handshake error)',
+        'Cannot download subscription (network or TLS error)',
+        'Subscription response exceeds 1 MiB',
+        'Subscription download is empty',
+        'Subscription exceeds 1 MiB',
+        'Subscription is empty',
+        'Invalid Xray JSON',
+        'Expected an array of Xray outbounds',
+        'Invalid outbound in JSON subscription',
+        'Only VLESS links are supported in link subscriptions',
+        'Invalid VLESS outbound',
+        'Subscription exceeds 256 nodes',
+        'Subscription must contain 1 to 256 proxy outbounds',
+        'Node name is too long',
+        'HTTPS subscription HWID is missing',
+        'HWID must contain 1-128 letters, digits, dots, underscores, colons or dashes',
+        'Selected manual node is missing; previous subscription retained',
+        'Selected subscription or node is unavailable',
+        'Selected subscription has no valid node cache',
+        'Selected node is missing or ambiguous in its subscription',
+        'Duplicate node in LeastLoad pool',
+        'Xray binary is unavailable',
+        'Unable to create private validation directory',
+        'Unable to write config validation file',
+        'Xray candidate validation failed',
+    ];
+    if (in_array($message, $safe, true)) {
+        return $message === 'Selected manual node is missing; previous subscription retained'
+            ? 'Selected manual node is missing' : $message;
+    }
+    if (preg_match('/^Cannot download subscription \\(HTTP [1-5][0-9]{2}\\)$/D', $message) ||
+        preg_match('/^Invalid VLESS link at position [1-9][0-9]{0,2}$/D', $message)) {
+        return $message;
+    }
+    // Never log arbitrary exception text: it may contain a URL, node tag or config.
+    return match ($stage) {
+        'hwid' => 'Unable to prepare subscription HWID',
+        'import' => 'Subscription download or parsing failed',
+        'encode' => 'Unable to encode subscription nodes',
+        'validate' => 'Candidate configuration validation failed',
+        default => 'Internal subscription refresh error',
+    };
+}
+
+function xray_subscription_log_warning(string $message): void
+{
+    openlog('os-xray', LOG_PID, LOG_DAEMON);
+    syslog(LOG_WARNING, $message);
+    closelog();
 }
 
 $mutex = fopen('/var/run/xray_subscription_refresh.lock', 'c');
@@ -122,36 +191,46 @@ try {
         $id = (string)$source['uuid'];
         $source->last_checked = (string)$now;
         $saved = true;
+        $stage = 'hwid';
         try {
             $oldHwid = (string)($source->hwid ?? '');
             $hwid = xray_subscription_hwid($oldHwid);
             if ($hwid !== $oldHwid) $source->hwid = $hwid;
+            $stage = 'import';
             $list = xray_subscription_import(
                 'url', (string)$source->url, '',
                 [ImportController::class, 'parseVless'], $hwid
             );
+            $stage = 'encode';
             $json = json_encode($list, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
             $old = (string)($source->outbounds ?? '');
             if ($json !== $old) {
+                $stage = 'validate';
+                $sourceReload = false;
                 $prospective = $availableSources;
                 $prospective[$id] = $json;
                 foreach ($instances as $instance) {
                     if (xray_subscription_instance_uses_source($instance, $id)) {
                         xray_subscription_validate_candidate($prospective, $instance);
                         if ((string)($instance->enabled ?? '1') === '1') {
-                            $reload = true;
+                            $sourceReload = true;
                         }
                     }
                 }
                 $source->outbounds = $json;
                 $source->node_count = (string)count($list);
                 $availableSources[$id] = $json;
+                $reload = $reload || $sourceReload;
             }
             $source->updated_at = gmdate('Y-m-d H:i:s', $now) . ' UTC';
             $source->last_error = '';
         } catch (Throwable $e) {
-            $source->last_error = 'Refresh failed; previous nodes retained';
-            error_log('Xray subscription refresh failed for source ' . $id);
+            $reason = xray_subscription_failure_reason($e, $stage);
+            $source->last_error = 'Refresh failed: ' . $reason . '; previous nodes retained';
+            $sourceId = preg_match('/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iD', $id)
+                ? $id : 'unknown';
+            xray_subscription_log_warning('Subscription refresh failed for source ' . $sourceId .
+                ': ' . $reason . '; previous nodes retained');
         }
     }
     if ($saved) {
@@ -170,7 +249,7 @@ if ($reload && (string)($xml->OPNsense->xray->general->enabled ?? '0') === '1') 
     $status = 1;
     exec('/usr/local/sbin/configctl -d xray reconfigure 2>&1', $output, $status);
     if ($status !== 0) {
-        error_log('Xray subscription auto-refresh: config reconfigure failed');
+        xray_subscription_log_warning('Subscription auto-refresh: config reconfigure failed');
         exit(1);
     }
 }

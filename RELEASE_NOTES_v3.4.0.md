@@ -12,7 +12,7 @@ The preferred pool is an estimate, not the actual node selected for an individua
 
 ## Installation and upgrade
 
-Package revision `3.4.0_2` fixes TCP listener validation for long IPv6 addresses, resolving automatic and manual metrics port configuration errors.
+Package revision `3.4.0_3` fixes automatic subscription validation with Xray versions that require a `.json` configuration filename. Failed refreshes preserve the working node list and report safe diagnostic reasons; subscription and rotation warnings are sent to the system log. It includes the IPv6 listener validation fix from `3.4.0_2`.
 
 Native packages for **OPNsense 26.7 / FreeBSD 15 amd64** are available through the signed package repository. Existing package installations can be updated via Firmware. Legacy script installations require a separate clean installation; automatic migration is not supported. Existing running processes adopt the new log handling after a controlled instance restart.
 
